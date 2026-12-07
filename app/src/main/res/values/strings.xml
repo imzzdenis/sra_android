@@ -13,7 +13,10 @@
     <string name="midi_disconnected">USB MIDI: Disconnected</string>
     <string name="btn_load_style">Load Style (.mid/.stl/.sty)</string>
     <string name="btn_load_sf2">Load SoundFont (.sf2)</string>
-    <string name="chord_pad_hint">Touch Chord Test (or connect a USB MIDI keyboard):</string>
+    <string name="btn_chord_flat">Flat (-1)</string>
+    <string name="btn_chord_natural">Natural (0)</string>
+    <string name="btn_chord_natural_offset">Natural (%1$s)</string>
+    <string name="btn_chord_sharp">Sharp (+1)</string>
     <string name="toast_init_failed">Engine initialization failed</string>
     <string name="toast_style_read_failed">Unable to read style file</string>
     <string name="toast_style_loaded">Style loaded: %1$s</string>

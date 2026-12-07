@@ -368,14 +368,40 @@
                 android:text="MBASS" />
         </LinearLayout>
 
-        <!-- Quick Touch Chord Pads -->
-        <TextView
+        <!-- Touch Chord Transpose Controls -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="@string/chord_pad_hint"
-            android:textColor="#90A4AE"
-            android:textSize="12sp" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnChordFlat"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="@string/btn_chord_flat" />
+
+            <Button
+                android:id="@+id/btnChordNatural"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#455A64"
+                android:text="@string/btn_chord_natural" />
+
+            <Button
+                android:id="@+id/btnChordSharp"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="@string/btn_chord_sharp" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

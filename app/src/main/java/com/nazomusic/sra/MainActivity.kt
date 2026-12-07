@@ -20,6 +20,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var usbMidi: UsbMidiHandler
     private val uiHandler = Handler(Looper.getMainLooper())
+    private var chordOffset = 0
+
+    private data class ChordPadSpec(
+        val button: Button,
+        val rootPc: Int,
+        val suffix: String,
+        val bassPc: Int?,
+        val baseNotes: IntArray
+    )
+
+    private lateinit var chordPads: List<ChordPadSpec>
 
     private val pickStyleLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -101,33 +112,87 @@ class MainActivity : AppCompatActivity() {
         binding.btnPartAcc.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_ACC) }
         binding.btnPartMbass.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_MBASS) }
 
-        listOf(
-            binding.btnChordC to intArrayOf(48, 52, 55),
-            binding.btnChordF to intArrayOf(41, 45, 48),
-            binding.btnChordG to intArrayOf(43, 47, 50),
-            binding.btnChordGB to intArrayOf(47, 50, 55),
-            binding.btnChordAm to intArrayOf(45, 48, 52),
-            binding.btnChordDm to intArrayOf(50, 53, 57),
-            binding.btnChordEm to intArrayOf(40, 43, 47),
-            binding.btnChordE7 to intArrayOf(40, 44, 47, 50),
-            binding.btnChordC7 to intArrayOf(48, 52, 55, 58),
-            binding.btnChordD7 to intArrayOf(50, 54, 57, 60),
-            binding.btnChordA7 to intArrayOf(45, 49, 52, 55),
-            binding.btnChordFm to intArrayOf(41, 44, 48)
-        ).forEach { (btn, notes) -> setupChordPad(btn, notes) }
+        binding.btnChordFlat.setOnClickListener {
+            if (chordOffset > -6) {
+                chordOffset--
+                updateChordPadLabels()
+            }
+        }
+        binding.btnChordNatural.setOnClickListener {
+            if (chordOffset != 0) {
+                chordOffset = 0
+                updateChordPadLabels()
+            }
+        }
+        binding.btnChordSharp.setOnClickListener {
+            if (chordOffset < 5) {
+                chordOffset++
+                updateChordPadLabels()
+            }
+        }
+
+        chordPads = listOf(
+            ChordPadSpec(binding.btnChordC, 0, "", null, intArrayOf(48, 52, 55)),
+            ChordPadSpec(binding.btnChordF, 5, "", null, intArrayOf(41, 45, 48)),
+            ChordPadSpec(binding.btnChordG, 7, "", null, intArrayOf(43, 47, 50)),
+            ChordPadSpec(binding.btnChordGB, 7, "", 11, intArrayOf(47, 50, 55)),
+            ChordPadSpec(binding.btnChordAm, 9, "m", null, intArrayOf(45, 48, 52)),
+            ChordPadSpec(binding.btnChordDm, 2, "m", null, intArrayOf(50, 53, 57)),
+            ChordPadSpec(binding.btnChordEm, 4, "m", null, intArrayOf(40, 43, 47)),
+            ChordPadSpec(binding.btnChordE7, 4, "7", null, intArrayOf(40, 44, 47, 50)),
+            ChordPadSpec(binding.btnChordC7, 0, "7", null, intArrayOf(48, 52, 55, 58)),
+            ChordPadSpec(binding.btnChordD7, 2, "7", null, intArrayOf(50, 54, 57, 60)),
+            ChordPadSpec(binding.btnChordA7, 9, "7", null, intArrayOf(45, 49, 52, 55)),
+            ChordPadSpec(binding.btnChordFm, 5, "m", null, intArrayOf(41, 44, 48))
+        )
+        chordPads.forEach { setupChordPad(it) }
+        updateChordPadLabels()
     }
 
-    private fun setupChordPad(button: Button, notes: IntArray) {
-        button.setOnTouchListener { v, event ->
+    private fun updateChordPadLabels() {
+        val sharpNames = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+        val flatNames = arrayOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+        val names = if (chordOffset < 0) flatNames else sharpNames
+
+        chordPads.forEach { spec ->
+            val root = names[(spec.rootPc + chordOffset + 12) % 12]
+            val label = if (spec.bassPc != null) {
+                val bass = if (chordOffset == 1 && spec.bassPc == 11) {
+                    "B#"
+                } else {
+                    names[(spec.bassPc + chordOffset + 12) % 12]
+                }
+                "$root${spec.suffix}/$bass"
+            } else {
+                "$root${spec.suffix}"
+            }
+            spec.button.text = label
+        }
+
+        binding.btnChordNatural.text = when {
+            chordOffset > 0 -> getString(R.string.btn_chord_natural_offset, "+$chordOffset")
+            chordOffset < 0 -> getString(R.string.btn_chord_natural_offset, "$chordOffset")
+            else -> getString(R.string.btn_chord_natural)
+        }
+        binding.btnChordFlat.isEnabled = chordOffset > -6
+        binding.btnChordSharp.isEnabled = chordOffset < 5
+    }
+
+    private fun setupChordPad(spec: ChordPadSpec) {
+        var activeNotes: IntArray? = null
+        spec.button.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
+                    val notes = IntArray(spec.baseNotes.size) { i -> spec.baseNotes[i] + chordOffset }
+                    activeNotes = notes
                     notes.forEach { SraEngine.nativeMidiIn(0x90, it, 100) }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
-                    notes.forEach { SraEngine.nativeMidiIn(0x80, it, 0) }
+                    activeNotes?.forEach { SraEngine.nativeMidiIn(0x80, it, 0) }
+                    activeNotes = null
                     v.performClick()
                     true
                 }
