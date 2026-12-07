@@ -13,6 +13,82 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Download FluidSynth Android Prebuilts
+        run: |
+          python3 - << 'EOF'
+          import json, os, shutil, urllib.request, zipfile
+
+          req = urllib.request.Request(
+              "https://api.github.com/repos/FluidSynth/fluidsynth/releases/latest",
+              headers={"User-Agent": "sra-android-ci"}
+          )
+          with urllib.request.urlopen(req) as resp:
+              rel = json.loads(resp.read().decode())
+
+          tag = rel["tag_name"]
+          ver = tag.lstrip("v")
+          asset_url = None
+          for a in rel.get("assets", []):
+              name = a["name"].lower()
+              if "android" in name and name.endswith(".zip"):
+                  asset_url = a["browser_download_url"]
+                  break
+          if not asset_url:
+              raise RuntimeError(f"No android zip asset found in release {tag}")
+
+          print(f"Downloading {asset_url}...")
+          urllib.request.urlretrieve(asset_url, "fluidsynth-android.zip")
+          with zipfile.ZipFile("fluidsynth-android.zip", "r") as zf:
+              zf.extractall("fs_tmp")
+
+          abis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+          for abi in abis:
+              dst = os.path.join("app/src/main/jniLibs", abi)
+              os.makedirs(dst, exist_ok=True)
+              for root, _, files in os.walk("fs_tmp"):
+                  if os.path.basename(root) == abi:
+                      for f in files:
+                          if f.endswith(".so"):
+                              shutil.copy2(os.path.join(root, f), os.path.join(dst, f))
+
+          inc_dst = "app/src/main/cpp/fluidsynth_include"
+          os.makedirs(inc_dst, exist_ok=True)
+          found_inc = False
+          for root, _, files in os.walk("fs_tmp"):
+              if "fluidsynth.h" in files:
+                  shutil.copytree(root, inc_dst, dirs_exist_ok=True)
+                  found_inc = True
+                  break
+
+          if not found_inc:
+              src_url = f"https://github.com/FluidSynth/fluidsynth/archive/refs/tags/{tag}.zip"
+              print(f"Headers not in binary zip, downloading {src_url}...")
+              urllib.request.urlretrieve(src_url, "fs_src.zip")
+              with zipfile.ZipFile("fs_src.zip", "r") as zf:
+                  zf.extractall("fs_src")
+              for root, _, files in os.walk("fs_src"):
+                  if "fluidsynth.h" in files:
+                      shutil.copytree(root, inc_dst, dirs_exist_ok=True)
+                      # Generate minimal fluidsynth/version.h if only version.h.in exists
+                      ver_dir = os.path.join(inc_dst, "fluidsynth")
+                      ver_in = os.path.join(ver_dir, "version.h.in")
+                      ver_h = os.path.join(ver_dir, "version.h")
+                      if os.path.exists(ver_in) and not os.path.exists(ver_h):
+                          parts = (ver.split(".") + ["0", "0", "0"])[:3]
+                          with open(ver_in, "r") as f:
+                              txt = f.read()
+                          txt = txt.replace("@FLUIDSYNTH_VERSION_MAJOR@", parts[0])
+                          txt = txt.replace("@FLUIDSYNTH_VERSION_MINOR@", parts[1])
+                          txt = txt.replace("@FLUIDSYNTH_VERSION_MICRO@", parts[2])
+                          txt = txt.replace("@FLUIDSYNTH_VERSION@", ver)
+                          with open(ver_h, "w") as f:
+                              f.write(txt)
+                      break
+
+          print("jniLibs:", {abi: os.listdir(f"app/src/main/jniLibs/{abi}") for abi in abis})
+          print("include:", os.listdir(inc_dst))
+          EOF
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

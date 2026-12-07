@@ -41,7 +41,6 @@ android {
     }
 
     buildFeatures {
-        prefab = true
         viewBinding = true
     }
 
@@ -61,5 +60,4 @@ android {
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("net.volcanomobile.fluidsynth-android:fluidsynth-android:2.4.6")
 }
