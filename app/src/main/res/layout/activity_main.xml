@@ -1,0 +1,424 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#121417"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <!-- Status Display -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#1E2228"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvStyleName"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Style: (未載入)"
+                    android:textColor="#00E5FF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTempoSig"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="120 BPM  4/4"
+                    android:textColor="#E0E0E0"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvChord"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="---"
+                    android:textColor="#FFD54F"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvBeat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="[STOP]"
+                    android:textColor="#80CBC4"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvSfStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="SF2: 未載入"
+                    android:textColor="#B0BEC5"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvMidiStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="USB MIDI: 未連線"
+                    android:textColor="#B0BEC5"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- File Pickers -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnLoadStyle"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E3B4E"
+                android:text="選擇節奏檔 (.mid/.stl/.sty)" />
+
+            <Button
+                android:id="@+id/btnLoadSf2"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E3B4E"
+                android:text="選擇音色庫 (.sf2)" />
+        </LinearLayout>
+
+        <!-- Transport & Tempo -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStart"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.3"
+                android:backgroundTint="#2E7D32"
+                android:text="START" />
+
+            <Button
+                android:id="@+id/btnSyncStart"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="SYNC" />
+
+            <Button
+                android:id="@+id/btnFadeout"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="FADE" />
+
+            <Button
+                android:id="@+id/btnTempoDown"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.8"
+                android:backgroundTint="#37474F"
+                android:text="BPM-" />
+
+            <Button
+                android:id="@+id/btnTempoUp"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.8"
+                android:backgroundTint="#37474F"
+                android:text="BPM+" />
+
+            <Button
+                android:id="@+id/btnReset"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.8"
+                android:backgroundTint="#5D4037"
+                android:text="RST" />
+        </LinearLayout>
+
+        <!-- Intro / Ending -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnIeA"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#455A64"
+                android:text="I/E A" />
+
+            <Button
+                android:id="@+id/btnIeB"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#455A64"
+                android:text="I/E B" />
+
+            <Button
+                android:id="@+id/btnIeC"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#455A64"
+                android:text="I/E C" />
+
+            <Button
+                android:id="@+id/btnIeD"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#455A64"
+                android:text="I/E D" />
+        </LinearLayout>
+
+        <!-- Main A-D -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnMainA"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1565C0"
+                android:text="MAIN A" />
+
+            <Button
+                android:id="@+id/btnMainB"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1565C0"
+                android:text="MAIN B" />
+
+            <Button
+                android:id="@+id/btnMainC"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1565C0"
+                android:text="MAIN C" />
+
+            <Button
+                android:id="@+id/btnMainD"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1565C0"
+                android:text="MAIN D" />
+        </LinearLayout>
+
+        <!-- Fill A-D + Break -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnFillA"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#00838F"
+                android:text="FILL A" />
+
+            <Button
+                android:id="@+id/btnFillB"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#00838F"
+                android:text="FILL B" />
+
+            <Button
+                android:id="@+id/btnFillC"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#00838F"
+                android:text="FILL C" />
+
+            <Button
+                android:id="@+id/btnFillD"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#00838F"
+                android:text="FILL D" />
+
+            <Button
+                android:id="@+id/btnBreak"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#6A1B9A"
+                android:text="BREAK" />
+        </LinearLayout>
+
+        <!-- Part Toggles -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPartDrum"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E7D32"
+                android:text="DRUM" />
+
+            <Button
+                android:id="@+id/btnPartBass"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E7D32"
+                android:text="BASS" />
+
+            <Button
+                android:id="@+id/btnPartAcc"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E7D32"
+                android:text="ACC" />
+
+            <Button
+                android:id="@+id/btnPartMbass"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E7D32"
+                android:text="MBASS" />
+        </LinearLayout>
+
+        <!-- Quick Touch Chord Pads -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="觸控和弦測試 (亦可直接接 USB MIDI 鍵盤):"
+            android:textColor="#90A4AE"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnChordC"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="C" />
+
+            <Button
+                android:id="@+id/btnChordF"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="F" />
+
+            <Button
+                android:id="@+id/btnChordG"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="G" />
+
+            <Button
+                android:id="@+id/btnChordAm"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="Am" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>
