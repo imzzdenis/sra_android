@@ -16,4 +16,9 @@
         <item name="android:paddingRight">6dp</item>
         <item name="android:layout_margin">2dp</item>
     </style>
+
+    <style name="ChordPadButton" parent="ArrangerButton">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 </resources>

@@ -101,10 +101,20 @@ class MainActivity : AppCompatActivity() {
         binding.btnPartAcc.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_ACC) }
         binding.btnPartMbass.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_MBASS) }
 
-        setupChordPad(binding.btnChordC, intArrayOf(48, 52, 55))
-        setupChordPad(binding.btnChordF, intArrayOf(41, 45, 48))
-        setupChordPad(binding.btnChordG, intArrayOf(43, 47, 50))
-        setupChordPad(binding.btnChordAm, intArrayOf(45, 48, 52))
+        listOf(
+            binding.btnChordC to intArrayOf(48, 52, 55),
+            binding.btnChordF to intArrayOf(41, 45, 48),
+            binding.btnChordG to intArrayOf(43, 47, 50),
+            binding.btnChordGB to intArrayOf(47, 50, 55),
+            binding.btnChordAm to intArrayOf(45, 48, 52),
+            binding.btnChordDm to intArrayOf(50, 53, 57),
+            binding.btnChordEm to intArrayOf(40, 43, 47),
+            binding.btnChordE7 to intArrayOf(40, 44, 47, 50),
+            binding.btnChordC7 to intArrayOf(48, 52, 55, 58),
+            binding.btnChordD7 to intArrayOf(50, 54, 57, 60),
+            binding.btnChordA7 to intArrayOf(45, 49, 52, 55),
+            binding.btnChordFm to intArrayOf(41, 44, 48)
+        ).forEach { (btn, notes) -> setupChordPad(btn, notes) }
     }
 
     private fun setupChordPad(button: Button, notes: IntArray) {

@@ -385,7 +385,7 @@
 
             <Button
                 android:id="@+id/btnChordC"
-                style="@style/ArrangerButton"
+                style="@style/ChordPadButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -394,7 +394,7 @@
 
             <Button
                 android:id="@+id/btnChordF"
-                style="@style/ArrangerButton"
+                style="@style/ChordPadButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -403,7 +403,7 @@
 
             <Button
                 android:id="@+id/btnChordG"
-                style="@style/ArrangerButton"
+                style="@style/ChordPadButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -411,13 +411,99 @@
                 android:text="G" />
 
             <Button
+                android:id="@+id/btnChordGB"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="G/B" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <Button
                 android:id="@+id/btnChordAm"
-                style="@style/ArrangerButton"
+                style="@style/ChordPadButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:backgroundTint="#263238"
                 android:text="Am" />
+
+            <Button
+                android:id="@+id/btnChordDm"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="Dm" />
+
+            <Button
+                android:id="@+id/btnChordEm"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="Em" />
+
+            <Button
+                android:id="@+id/btnChordE7"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="E7" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnChordC7"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="C7" />
+
+            <Button
+                android:id="@+id/btnChordD7"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="D7" />
+
+            <Button
+                android:id="@+id/btnChordA7"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="A7" />
+
+            <Button
+                android:id="@+id/btnChordFm"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#263238"
+                android:text="Fm" />
         </LinearLayout>
 
     </LinearLayout>
