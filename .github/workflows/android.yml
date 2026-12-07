@@ -19,7 +19,7 @@ jobs:
           import json, os, shutil, urllib.request, zipfile
 
           req = urllib.request.Request(
-              "https://api.github.com/repos/FluidSynth/fluidsynth/releases/latest",
+              "https://api.github.com/repos/FluidSynth/fluidsynth/releases/tags/v2.6.3",
               headers={"User-Agent": "sra-android-ci"}
           )
           with urllib.request.urlopen(req) as resp:
