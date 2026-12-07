@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         if (!SraEngine.nativeInit(0, 0)) {
-            Toast.makeText(this, "引擎初始化失敗", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.toast_init_failed), Toast.LENGTH_LONG).show()
         }
 
         usbMidi = UsbMidiHandler(this) { statusText ->
@@ -129,21 +129,22 @@ class MainActivity : AppCompatActivity() {
     private fun loadStyleFromUri(uri: Uri) {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
         if (bytes == null || bytes.isEmpty()) {
-            Toast.makeText(this, "無法讀取節奏檔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_style_read_failed), Toast.LENGTH_SHORT).show()
             return
         }
         val ok = SraEngine.nativeLoadStyleMemory(bytes)
         val name = queryDisplayName(uri)
         Toast.makeText(
             this,
-            if (ok) "已載入節奏: $name" else "節奏格式無效: $name",
+            if (ok) getString(R.string.toast_style_loaded, name)
+            else getString(R.string.toast_style_invalid, name),
             Toast.LENGTH_SHORT
         ).show()
     }
 
     private fun loadSf2FromUri(uri: Uri) {
         val name = queryDisplayName(uri)
-        binding.tvSfStatus.text = "SF2: 載入中..."
+        binding.tvSfStatus.text = getString(R.string.sf2_loading)
         Thread {
             val dest = File(cacheDir, "active.sf2")
             val copied = runCatching {
@@ -155,10 +156,15 @@ class MainActivity : AppCompatActivity() {
 
             val ok = copied && SraEngine.nativeLoadSoundFont(dest.absolutePath)
             runOnUiThread {
-                binding.tvSfStatus.text = if (ok) "SF2: $name" else "SF2: 載入失敗"
+                binding.tvSfStatus.text = if (ok) {
+                    getString(R.string.sf2_loaded, name)
+                } else {
+                    getString(R.string.sf2_load_failed)
+                }
                 Toast.makeText(
                     this,
-                    if (ok) "已載入音色庫: $name" else "SF2 載入失敗",
+                    if (ok) getString(R.string.toast_sf2_loaded, name)
+                    else getString(R.string.toast_sf2_load_failed),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -177,7 +183,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val st = SraEngine.getStatus()
-        binding.tvStyleName.text = if (st.styleLoaded) "Style: ${st.styleName}" else "Style: (未載入)"
+        binding.tvStyleName.text = if (st.styleLoaded) {
+            getString(R.string.style_loaded, st.styleName)
+        } else {
+            getString(R.string.style_unloaded)
+        }
         binding.tvTempoSig.text = "${st.tempo} BPM  ${st.beatsPerBar}/${st.noteValue}"
         binding.tvChord.text = st.chordName.ifEmpty { "---" }
         binding.tvBeat.text = when {

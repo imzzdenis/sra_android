@@ -29,7 +29,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Style: (未載入)"
+                    android:text="@string/style_unloaded"
                     android:textColor="#00E5FF"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -81,7 +81,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="SF2: 未載入"
+                    android:text="@string/sf2_unloaded"
                     android:textColor="#B0BEC5"
                     android:textSize="12sp" />
 
@@ -89,7 +89,7 @@
                     android:id="@+id/tvMidiStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="USB MIDI: 未連線"
+                    android:text="@string/midi_disconnected"
                     android:textColor="#B0BEC5"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -109,7 +109,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:backgroundTint="#2E3B4E"
-                android:text="選擇節奏檔 (.mid/.stl/.sty)" />
+                android:text="@string/btn_load_style" />
 
             <Button
                 android:id="@+id/btnLoadSf2"
@@ -118,7 +118,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:backgroundTint="#2E3B4E"
-                android:text="選擇音色庫 (.sf2)" />
+                android:text="@string/btn_load_sf2" />
         </LinearLayout>
 
         <!-- Transport & Tempo -->
@@ -373,7 +373,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="觸控和弦測試 (亦可直接接 USB MIDI 鍵盤):"
+            android:text="@string/chord_pad_hint"
             android:textColor="#90A4AE"
             android:textSize="12sp" />
 

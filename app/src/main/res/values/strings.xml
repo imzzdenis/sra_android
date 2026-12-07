@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SRA Arranger</string>
+    <string name="style_unloaded">Style: (None)</string>
+    <string name="style_loaded">Style: %1$s</string>
+    <string name="sf2_unloaded">SF2: None</string>
+    <string name="sf2_loading">SF2: Loading…</string>
+    <string name="sf2_loaded">SF2: %1$s</string>
+    <string name="sf2_load_failed">SF2: Load failed</string>
+    <string name="midi_unsupported">MIDI: Unsupported</string>
+    <string name="midi_no_service">MIDI: Unavailable</string>
+    <string name="midi_connected">USB MIDI: Connected (%1$d)</string>
+    <string name="midi_disconnected">USB MIDI: Disconnected</string>
+    <string name="btn_load_style">Load Style (.mid/.stl/.sty)</string>
+    <string name="btn_load_sf2">Load SoundFont (.sf2)</string>
+    <string name="chord_pad_hint">Touch Chord Test (or connect a USB MIDI keyboard):</string>
+    <string name="toast_init_failed">Engine initialization failed</string>
+    <string name="toast_style_read_failed">Unable to read style file</string>
+    <string name="toast_style_loaded">Style loaded: %1$s</string>
+    <string name="toast_style_invalid">Invalid style format: %1$s</string>
+    <string name="toast_sf2_loaded">SoundFont loaded: %1$s</string>
+    <string name="toast_sf2_load_failed">Failed to load SoundFont</string>
+</resources>

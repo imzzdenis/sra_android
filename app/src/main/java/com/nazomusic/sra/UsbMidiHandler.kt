@@ -30,11 +30,11 @@ class UsbMidiHandler(
 
     fun start() {
         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) {
-            onStatusChanged("MIDI: 不支援")
+            onStatusChanged(context.getString(R.string.midi_unsupported))
             return
         }
         val mgr = context.getSystemService(Context.MIDI_SERVICE) as? MidiManager ?: run {
-            onStatusChanged("MIDI: 無服務")
+            onStatusChanged(context.getString(R.string.midi_no_service))
             return
         }
         midiManager = mgr
@@ -81,7 +81,10 @@ class UsbMidiHandler(
 
     private fun updateLabel() {
         val count = openPorts.size
-        onStatusChanged(if (count > 0) "USB MIDI: 已連線 ($count)" else "USB MIDI: 未連線")
+        onStatusChanged(
+            if (count > 0) context.getString(R.string.midi_connected, count)
+            else context.getString(R.string.midi_disconnected)
+        )
     }
 
     private class MidiStreamReceiver : MidiReceiver() {
