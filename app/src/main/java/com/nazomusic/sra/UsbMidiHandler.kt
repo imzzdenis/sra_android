@@ -1,5 +1,6 @@
 package com.nazomusic.sra
 
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.midi.MidiDevice
@@ -50,26 +51,51 @@ class UsbMidiHandler(
         midiManager = null
     }
 
+    fun openBluetoothDevice(btDevice: BluetoothDevice, onResult: (Boolean) -> Unit) {
+        val mgr = midiManager ?: run {
+            onResult(false)
+            return
+        }
+        mgr.openBluetoothDevice(btDevice, { device ->
+            val ok = openDevicePorts(device)
+            onResult(ok)
+        }, handler)
+    }
+
     private fun tryOpenDevice(info: MidiDeviceInfo) {
         if (info.outputPortCount <= 0 || openPorts.containsKey(info.id)) return
         val mgr = midiManager ?: return
         mgr.openDevice(info, { device ->
-            if (device == null) return@openDevice
-            val ports = mutableListOf<MidiOutputPort>()
-            for (i in 0 until info.outputPortCount) {
-                val port = device.openOutputPort(i)
-                if (port != null) {
-                    port.connect(MidiStreamReceiver())
-                    ports.add(port)
-                }
-            }
-            if (ports.isNotEmpty()) {
-                openPorts[info.id] = device to ports
-                updateLabel()
-            } else {
-                device.close()
-            }
+            openDevicePorts(device)
         }, handler)
+    }
+
+    private fun openDevicePorts(device: MidiDevice?): Boolean {
+        if (device == null) return false
+        val info = device.info ?: run {
+            device.close()
+            return false
+        }
+        if (openPorts.containsKey(info.id)) {
+            device.close()
+            return true
+        }
+        val ports = mutableListOf<MidiOutputPort>()
+        for (i in 0 until info.outputPortCount) {
+            val port = device.openOutputPort(i)
+            if (port != null) {
+                port.connect(MidiStreamReceiver())
+                ports.add(port)
+            }
+        }
+        return if (ports.isNotEmpty()) {
+            openPorts[info.id] = device to ports
+            updateLabel()
+            true
+        } else {
+            device.close()
+            false
+        }
     }
 
     private fun closeDevice(deviceId: Int) {

@@ -1,10 +1,22 @@
 package com.nazomusic.sra
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
 import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.widget.ArrayAdapter
@@ -16,9 +28,11 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.nazomusic.sra.databinding.ActivityMainBinding
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
@@ -110,6 +124,16 @@ class MainActivity : AppCompatActivity() {
         uri?.let { loadSf2FromUri(it) }
     }
 
+    private val blePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.all { it }) {
+            showBleMidiScanDialog()
+        } else {
+            Toast.makeText(this, getString(R.string.ble_permission_denied), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val pollRunnable = object : Runnable {
         override fun run() {
             refreshStatus()
@@ -166,6 +190,9 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnLoadSf2.setOnClickListener {
             pickSf2Launcher.launch(arrayOf("*/*"))
+        }
+        binding.btnBleMidi.setOnClickListener {
+            startBleMidiFlow()
         }
 
         binding.btnStart.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_START) }
@@ -595,6 +622,100 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }.start()
+    }
+
+    private fun startBleMidiFlow() {
+        val requiredPerms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+
+        val missing = requiredPerms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            blePermissionLauncher.launch(missing.toTypedArray())
+        } else {
+            showBleMidiScanDialog()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showBleMidiScanDialog() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
+            Toast.makeText(this, getString(R.string.ble_not_supported), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val btMgr = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = btMgr?.adapter
+        val scanner: BluetoothLeScanner? = if (adapter?.isEnabled == true) adapter.bluetoothLeScanner else null
+        if (scanner == null) {
+            Toast.makeText(this, getString(R.string.ble_not_supported), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val foundDevices = mutableListOf<BluetoothDevice>()
+        val labels = mutableListOf<String>()
+        val listAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+
+        var activeDialog: AlertDialog? = null
+        val scanCallback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val dev = result.device ?: return
+                if (foundDevices.any { it.address == dev.address }) return
+                val name = dev.name ?: result.scanRecord?.deviceName ?: dev.address
+                foundDevices.add(dev)
+                labels.add("$name\n${dev.address}")
+                runOnUiThread { listAdapter.notifyDataSetChanged() }
+            }
+        }
+
+        val stopScan = {
+            runCatching { scanner.stopScan(scanCallback) }
+        }
+
+        val filter = ScanFilter.Builder()
+            .setServiceUuid(ParcelUuid(UUID.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700")))
+            .build()
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+
+        activeDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.ble_scan_title)
+            .setAdapter(listAdapter) { _, which ->
+                stopScan()
+                val dev = foundDevices.getOrNull(which) ?: return@setAdapter
+                val label = dev.name ?: dev.address
+                Toast.makeText(this, getString(R.string.ble_connecting, label), Toast.LENGTH_SHORT).show()
+                usbMidi.openBluetoothDevice(dev) { ok ->
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            if (ok) getString(R.string.ble_connected_toast, label)
+                            else getString(R.string.ble_connect_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel) { _, _ -> stopScan() }
+            .setOnDismissListener { stopScan() }
+            .create()
+
+        scanner.startScan(listOf(filter), settings, scanCallback)
+        uiHandler.postDelayed({
+            stopScan()
+            if (activeDialog?.isShowing == true && foundDevices.isEmpty()) {
+                Toast.makeText(this, getString(R.string.ble_no_devices), Toast.LENGTH_SHORT).show()
+            }
+        }, 10_000)
+
+        activeDialog.show()
     }
 
     private fun queryDisplayName(uri: Uri): String {
