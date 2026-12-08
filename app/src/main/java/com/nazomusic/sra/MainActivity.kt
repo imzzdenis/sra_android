@@ -117,6 +117,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val immediateRefreshRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            refreshStatus()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -126,7 +132,8 @@ class MainActivity : AppCompatActivity() {
         nnsMode = prefs.getBoolean(KEY_NNS_MODE, false)
 
         SraEngine.onUpdateListener = {
-            runOnUiThread { refreshStatus() }
+            uiHandler.removeCallbacks(immediateRefreshRunnable)
+            uiHandler.post(immediateRefreshRunnable)
         }
 
         if (!SraEngine.nativeInit(0, 0)) {
@@ -147,6 +154,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         SraEngine.onUpdateListener = null
         uiHandler.removeCallbacks(pollRunnable)
+        uiHandler.removeCallbacks(immediateRefreshRunnable)
         usbMidi.stop()
         SraEngine.nativeDestroy()
         super.onDestroy()
