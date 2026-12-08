@@ -2,7 +2,7 @@
 
 **SRA for Android** brings the exact same **`libsracore`** real-time arranger engine from **SRA for Linux / Windows** to Android devices. Core arranger capabilities—including style playback, chord recognition, section transitions, and multi-format style parsing—are carried over directly from the desktop engine.
 
-In many everyday scenarios, the Android edition is even more practical than the desktop version: it bundles a **FluidSynth** SoundFont synthesizer with **low-latency AAudio** output (via Oboe), offers **plug-and-play OTG USB MIDI** without complex driver configuration, and provides an on-screen touch chord & arranger control surface ready to play anywhere.
+In many everyday scenarios, the Android edition is even more practical than the desktop version: it bundles a **FluidSynth** SoundFont synthesizer with **low-latency AAudio** output (via Oboe), offers **plug-and-play OTG USB MIDI** and **Bluetooth LE MIDI (BLE MIDI)** without complex driver configuration, and provides an on-screen touch chord & arranger control surface ready to play anywhere.
 
 ---
 
@@ -15,8 +15,8 @@ In many everyday scenarios, the Android edition is even more practical than the 
 * **Built-in FluidSynth + Low-Latency AAudio**
   * Integrated FluidSynth engine outputting through Google Oboe / **AAudio (`LowLatency` mode)** on Android 8.1+—no external synth or PC required.
   * Load any `.sf2` SoundFont directly from your phone storage.
-* **Plug-and-Play OTG USB MIDI**
-  * Connect a USB MIDI keyboard via an OTG adapter and start playing immediately with hot-plug support.
+* **Plug-and-Play USB & Bluetooth LE MIDI**
+  * Connect a USB MIDI keyboard via an OTG adapter with hot-plug support, or pair wirelessly with a **Bluetooth LE MIDI (BLE MIDI)** controller (supported on Android 8.0+).
 * **On-Screen Touch Chord & Arranger Surface**
   * **12 Preset Chord Pads** + **12 Customizable Chord Pads** (supporting all 22 `libsracore` chord types and optional slash-chord bass notes).
   * **One-Tap Transposition (`-5` to `+5` semitones)** for the touch chord pads, plus instant **Reset to Natural (`0`)**.

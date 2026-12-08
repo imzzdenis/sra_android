@@ -2,7 +2,7 @@
 
 **Software-based Real-time Arranger (SRA) for Android** 採用與 **SRA for Linux / Windows** 完全相同的 **`libsracore`** 核心引擎，因此桌面版既有的自動伴奏核心能力（節奏解析、即時和弦辨識、段落過門與變奏切換）都能原汁原味帶到手機上。
 
-在實際使用上，Android 版本甚至比桌面版更輕便實用：它直接內建 **FluidSynth** 合成器並透過 **AAudio 低延遲音訊通道**發聲，免除電腦端繁瑣的軟體音源設定；搭配手機 **OTG USB MIDI** 即可隨插即用，同時還提供專為觸控設計的和弦演奏面板。
+在實際使用上，Android 版本甚至比桌面版更輕便實用：它直接內建 **FluidSynth** 合成器並透過 **AAudio 低延遲音訊通道**發聲，免除電腦端繁瑣的軟體音源設定；同時支援 **OTG USB MIDI 隨插即用** 與 **藍牙 MIDI（BLE MIDI）**，並提供專為觸控設計的和弦演奏面板。
 
 ---
 
@@ -13,8 +13,8 @@
   * 完整支援專業編曲鍵盤的 **4 組段落架構**：**4 種前奏（Intro A–D）、4 種主奏變奏（Main A–D）、4 種過門（Fill-In A–D）、4 種尾奏（Ending A–D）**，外加 **Break**、**Sync Start** 與 **Fade Out**（段落較少的節奏檔會自動智慧回退）。
 * **內建 FluidSynth + 低延遲 AAudio**
   * 透過 Google Oboe 驅動在 Android 8.1+ 自動啟用 **AAudio（LowLatency 模式）**，不需外接任何音源器或電腦，即可載入手機內的 `.sf2` 音色庫即時發聲。
-* **隨插即用的 OTG USB MIDI**
-  * 透過 OTG 轉接線接上 USB MIDI 鍵盤即可直接彈奏與偵測和弦，支援熱插拔偵測，省去驅動程式設定。
+* **隨插即用 USB OTG 與藍牙 MIDI（BLE MIDI）**
+  * 支援透過 OTG 轉接線熱插拔 USB MIDI 鍵盤，也支援掃描並連線 **藍牙 BLE MIDI** 無線鍵盤（相容 Android 8.0 以上）。
 * **直覺順手的觸控和弦與伴奏面板**
   * **12 顆常用預設和弦** ＋ **12 顆可自訂和弦按鈕**（完整支援 `libsracore` 全部 22 種和弦類型與斜線轉位低音）。
   * **一鍵升降半音移調（`-5` ～ `+5`）**：隨時為觸控和弦鍵快速換調，並支援一鍵回到原調。
