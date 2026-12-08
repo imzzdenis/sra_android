@@ -57,6 +57,12 @@ object SraEngine {
 
     private val intBuf = IntArray(18)
 
+    var onUpdateListener: (() -> Unit)? = null
+
+    fun onEngineUpdate() {
+        onUpdateListener?.invoke()
+    }
+
     external fun nativeInit(channel: Int, offset: Int): Boolean
     external fun nativeDestroy()
     external fun nativeLoadSoundFont(path: String): Boolean

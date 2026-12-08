@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         val rootPc: Int,
         val suffix: String,
         val bassPc: Int?,
-        val baseNotes: IntArray
+        val intervals: IntArray
     )
 
     private data class CustomChordData(
@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
     private val pollRunnable = object : Runnable {
         override fun run() {
             refreshStatus()
-            uiHandler.postDelayed(this, 60)
+            uiHandler.postDelayed(this, 200)
         }
     }
 
@@ -124,6 +124,10 @@ class MainActivity : AppCompatActivity() {
 
         chordOffset = prefs.getInt(KEY_CHORD_OFFSET, 0).coerceIn(-5, 5)
         nnsMode = prefs.getBoolean(KEY_NNS_MODE, false)
+
+        SraEngine.onUpdateListener = {
+            runOnUiThread { refreshStatus() }
+        }
 
         if (!SraEngine.nativeInit(0, 0)) {
             Toast.makeText(this, getString(R.string.toast_init_failed), Toast.LENGTH_LONG).show()
@@ -141,6 +145,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        SraEngine.onUpdateListener = null
         uiHandler.removeCallbacks(pollRunnable)
         usbMidi.stop()
         SraEngine.nativeDestroy()
@@ -206,18 +211,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         chordPads = listOf(
-            ChordPadSpec(binding.btnChordC, 0, "", null, intArrayOf(48, 52, 55)),
-            ChordPadSpec(binding.btnChordF, 5, "", null, intArrayOf(41, 45, 48)),
-            ChordPadSpec(binding.btnChordG, 7, "", null, intArrayOf(43, 47, 50)),
-            ChordPadSpec(binding.btnChordGB, 7, "", 11, intArrayOf(47, 50, 55)),
-            ChordPadSpec(binding.btnChordAm, 9, "m", null, intArrayOf(45, 48, 52)),
-            ChordPadSpec(binding.btnChordDm, 2, "m", null, intArrayOf(50, 53, 57)),
-            ChordPadSpec(binding.btnChordEm, 4, "m", null, intArrayOf(40, 43, 47)),
-            ChordPadSpec(binding.btnChordE7, 4, "7", null, intArrayOf(40, 44, 47, 50)),
-            ChordPadSpec(binding.btnChordC7, 0, "7", null, intArrayOf(48, 52, 55, 58)),
-            ChordPadSpec(binding.btnChordD7, 2, "7", null, intArrayOf(50, 54, 57, 60)),
-            ChordPadSpec(binding.btnChordA7, 9, "7", null, intArrayOf(45, 49, 52, 55)),
-            ChordPadSpec(binding.btnChordFm, 5, "m", null, intArrayOf(41, 44, 48))
+            ChordPadSpec(binding.btnChordC, 0, "", null, intArrayOf(0, 4, 7)),
+            ChordPadSpec(binding.btnChordF, 5, "", null, intArrayOf(0, 4, 7)),
+            ChordPadSpec(binding.btnChordG, 7, "", null, intArrayOf(0, 4, 7)),
+            ChordPadSpec(binding.btnChordGB, 7, "", 11, intArrayOf(0, 4, 7)),
+            ChordPadSpec(binding.btnChordAm, 9, "m", null, intArrayOf(0, 3, 7)),
+            ChordPadSpec(binding.btnChordDm, 2, "m", null, intArrayOf(0, 3, 7)),
+            ChordPadSpec(binding.btnChordEm, 4, "m", null, intArrayOf(0, 3, 7)),
+            ChordPadSpec(binding.btnChordE7, 4, "7", null, intArrayOf(0, 4, 7, 10)),
+            ChordPadSpec(binding.btnChordC7, 0, "7", null, intArrayOf(0, 4, 7, 10)),
+            ChordPadSpec(binding.btnChordD7, 2, "7", null, intArrayOf(0, 4, 7, 10)),
+            ChordPadSpec(binding.btnChordA7, 9, "7", null, intArrayOf(0, 4, 7, 10)),
+            ChordPadSpec(binding.btnChordFm, 5, "m", null, intArrayOf(0, 3, 7))
         )
         chordPads.forEach { setupChordPad(it) }
 
@@ -301,19 +306,28 @@ class MainActivity : AppCompatActivity() {
         setTint(binding.btnCustomChord, if (customEditMode) 0xFFEF6C00.toInt() else 0xFF37474F.toInt())
     }
 
-    private fun buildCustomChordNotes(data: CustomChordData): IntArray {
-        val def = chordTypes.getOrElse(data.typeIndex) { chordTypes[0] }
-        val baseRootNote = (if (data.rootPc >= 7) 36 else 48) + data.rootPc
-        val notes = mutableListOf<Int>()
-        val bassPc = data.bassPc
-        if (bassPc != null && bassPc != data.rootPc) {
-            val diff = (data.rootPc - bassPc + 12) % 12
-            notes.add(baseRootNote - diff + chordOffset)
+    private fun buildChordNotes(rootPc: Int, intervals: IntArray, bassPc: Int?): IntArray {
+        val transposedRootPc = (rootPc + chordOffset + 12) % 12
+        val maxInterval = intervals.maxOrNull() ?: 0
+        var rootNote = 36 + transposedRootPc
+        if (rootNote + maxInterval >= 60) {
+            rootNote -= 12
         }
-        def.intervals.forEach { interval ->
-            notes.add(baseRootNote + interval + chordOffset)
+        val notes = mutableListOf<Int>()
+        if (bassPc != null && bassPc != rootPc) {
+            val transposedBassPc = (bassPc + chordOffset + 12) % 12
+            val diff = (transposedRootPc - transposedBassPc + 12) % 12
+            notes.add(rootNote - diff)
+        }
+        intervals.forEach { interval ->
+            notes.add(rootNote + interval)
         }
         return notes.toIntArray()
+    }
+
+    private fun buildCustomChordNotes(data: CustomChordData): IntArray {
+        val def = chordTypes.getOrElse(data.typeIndex) { chordTypes[0] }
+        return buildChordNotes(data.rootPc, def.intervals, data.bassPc)
     }
 
     private fun setupCustomChordPad(slot: CustomChordSlot) {
@@ -469,7 +483,7 @@ class MainActivity : AppCompatActivity() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    val notes = IntArray(spec.baseNotes.size) { i -> spec.baseNotes[i] + chordOffset }
+                    val notes = buildChordNotes(spec.rootPc, spec.intervals, spec.bassPc)
                     activeNotes = notes
                     notes.forEach { SraEngine.nativeMidiIn(0x90, it, 100) }
                     true

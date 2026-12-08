@@ -26,6 +26,39 @@ static fluid_audio_driver_t *g_adriver = NULL;
 static int g_sf_id = -1;
 static struct timespec g_start_ts;
 
+static JavaVM *g_jvm = NULL;
+static jobject g_callback_obj = NULL;
+static jmethodID g_on_update_mid = NULL;
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
+    (void)reserved;
+    g_jvm = vm;
+    return JNI_VERSION_1_6;
+}
+
+static void notify_ui_update(void) {
+    if (!g_jvm || !g_callback_obj || !g_on_update_mid) return;
+    JNIEnv *env = NULL;
+    int did_attach = 0;
+    jint res = (*g_jvm)->GetEnv(g_jvm, (void **)&env, JNI_VERSION_1_6);
+    if (res == JNI_EDETACHED) {
+        if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) != JNI_OK) return;
+        did_attach = 1;
+    } else if (res != JNI_OK) {
+        return;
+    }
+    (*env)->CallVoidMethod(env, g_callback_obj, g_on_update_mid);
+    if (did_attach) {
+        (*g_jvm)->DetachCurrentThread(g_jvm);
+    }
+}
+
+static void on_state_cb(SraCore *sra, void *userdata) {
+    (void)sra;
+    (void)userdata;
+    notify_ui_update();
+}
+
 static long get_elapsed_usec(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -97,6 +130,12 @@ static void drain_sra_to_synth(void) {
 
 static void *engine_thread_fn(void *arg) {
     (void)arg;
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (g_jvm && (*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) == JNI_OK) {
+        attached = 1;
+    }
+
     while (atomic_load(&g_running)) {
         int ahead = 0;
         pthread_mutex_lock(&g_mutex);
@@ -110,6 +149,10 @@ static void *engine_thread_fn(void *arg) {
         if (ahead) {
             usleep(1000);
         }
+    }
+
+    if (attached && g_jvm) {
+        (*g_jvm)->DetachCurrentThread(g_jvm);
     }
     return NULL;
 }
@@ -137,12 +180,17 @@ static void cleanup_locked(void) {
 
 JNIEXPORT jboolean JNICALL
 Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jint channel, jint offset) {
-    (void)env;
-    (void)thiz;
-
     if (g_thread_started) {
         return JNI_TRUE;
     }
+
+    if (g_callback_obj) {
+        (*env)->DeleteGlobalRef(env, g_callback_obj);
+        g_callback_obj = NULL;
+    }
+    g_callback_obj = (*env)->NewGlobalRef(env, thiz);
+    jclass cls = (*env)->GetObjectClass(env, thiz);
+    g_on_update_mid = cls ? (*env)->GetMethodID(env, cls, "onEngineUpdate", "()V") : NULL;
 
     clock_gettime(CLOCK_MONOTONIC, &g_start_ts);
 
@@ -187,6 +235,10 @@ Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jint chan
 
     SraCallbacks cb;
     memset(&cb, 0, sizeof(cb));
+    cb.on_chord = on_state_cb;
+    cb.on_tempo = on_state_cb;
+    cb.on_time_sig = on_state_cb;
+    cb.on_beat = on_state_cb;
     cb.on_timer = on_timer_cb;
     cb.on_error = on_error_cb;
 
@@ -219,7 +271,6 @@ Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jint chan
 
 JNIEXPORT void JNICALL
 Java_com_nazomusic_sra_SraEngine_nativeDestroy(JNIEnv *env, jobject thiz) {
-    (void)env;
     (void)thiz;
 
     if (g_thread_started) {
@@ -230,6 +281,11 @@ Java_com_nazomusic_sra_SraEngine_nativeDestroy(JNIEnv *env, jobject thiz) {
 
     pthread_mutex_lock(&g_mutex);
     cleanup_locked();
+    if (g_callback_obj) {
+        (*env)->DeleteGlobalRef(env, g_callback_obj);
+        g_callback_obj = NULL;
+    }
+    g_on_update_mid = NULL;
     pthread_mutex_unlock(&g_mutex);
 }
 
