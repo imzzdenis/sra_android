@@ -17,6 +17,16 @@
     <string name="btn_chord_natural">原調</string>
     <string name="btn_chord_natural_offset">原調 (%1$s)</string>
     <string name="btn_chord_sharp">升半音</string>
+    <string name="btn_nns_toggle">音名 / 級數</string>
+    <string name="btn_custom_chord">自訂和弦</string>
+    <string name="dialog_custom_chord_title">設定自訂和弦 #%1$d</string>
+    <string name="label_root_note">根音</string>
+    <string name="label_chord_type">和弦種類</string>
+    <string name="label_bass_note">低音 / 轉位 (可選)</string>
+    <string name="bass_none">無 (同根音)</string>
+    <string name="btn_save">儲存</string>
+    <string name="btn_clear">清除</string>
+    <string name="btn_cancel">取消</string>
     <string name="toast_init_failed">引擎初始化失敗</string>
     <string name="toast_style_read_failed">無法讀取節奏檔</string>
     <string name="toast_style_loaded">已載入節奏: %1$s</string>

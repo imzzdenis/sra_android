@@ -11,10 +11,36 @@
         android:orientation="vertical"
         android:padding="12dp">
 
+        <!-- File Pickers -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnLoadStyle"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E3B4E"
+                android:text="@string/btn_load_style" />
+
+            <Button
+                android:id="@+id/btnLoadSf2"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#2E3B4E"
+                android:text="@string/btn_load_sf2" />
+        </LinearLayout>
+
         <!-- Status Display -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:background="#1E2228"
             android:orientation="vertical"
             android:padding="12dp">
@@ -93,32 +119,6 @@
                     android:textColor="#B0BEC5"
                     android:textSize="12sp" />
             </LinearLayout>
-        </LinearLayout>
-
-        <!-- File Pickers -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnLoadStyle"
-                style="@style/ArrangerButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:backgroundTint="#2E3B4E"
-                android:text="@string/btn_load_style" />
-
-            <Button
-                android:id="@+id/btnLoadSf2"
-                style="@style/ArrangerButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:backgroundTint="#2E3B4E"
-                android:text="@string/btn_load_sf2" />
         </LinearLayout>
 
         <!-- Transport & Tempo -->
@@ -530,6 +530,162 @@
                 android:layout_weight="1"
                 android:backgroundTint="#263238"
                 android:text="Fm" />
+        </LinearLayout>
+
+        <!-- Extra 12 Blank Chord Pads (3 rows x 4) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCustomChord1"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord2"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord3"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord4"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCustomChord5"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord6"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord7"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord8"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCustomChord9"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord10"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord11"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnCustomChord12"
+                style="@style/ChordPadButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#1E272C"
+                android:text="" />
+        </LinearLayout>
+
+        <!-- NNS Toggle & Custom Chord -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnNnsToggle"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="@string/btn_nns_toggle" />
+
+            <Button
+                android:id="@+id/btnCustomChord"
+                style="@style/ArrangerButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:backgroundTint="#37474F"
+                android:text="@string/btn_custom_chord" />
         </LinearLayout>
 
     </LinearLayout>

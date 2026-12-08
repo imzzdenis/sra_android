@@ -7,9 +7,14 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.MotionEvent
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.nazomusic.sra.databinding.ActivityMainBinding
 import java.io.File
@@ -21,6 +26,54 @@ class MainActivity : AppCompatActivity() {
     private lateinit var usbMidi: UsbMidiHandler
     private val uiHandler = Handler(Looper.getMainLooper())
     private var chordOffset = 0
+    private var nnsMode = false
+    private var customEditMode = false
+    private var savedStyleName: String? = null
+
+    private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
+
+    companion object {
+        private const val PREFS_NAME = "sra_prefs"
+        private const val KEY_STYLE_NAME = "last_style_name"
+        private const val KEY_SF2_NAME = "last_sf2_name"
+        private const val KEY_CHORD_OFFSET = "chord_offset"
+        private const val KEY_NNS_MODE = "nns_mode"
+        private const val KEY_CUSTOM_CHORD_PREFIX = "custom_chord_"
+        private const val STYLE_FILE_NAME = "last_style.bin"
+        private const val SF2_FILE_NAME = "active.sf2"
+        private val NOTE_NAMES = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+    }
+
+    private data class ChordTypeDef(
+        val suffix: String,
+        val displayName: String,
+        val intervals: IntArray
+    )
+
+    private val chordTypes = listOf(
+        ChordTypeDef("", "(Major)", intArrayOf(0, 4, 7)),
+        ChordTypeDef("6", "6", intArrayOf(0, 4, 7, 9)),
+        ChordTypeDef("7", "7", intArrayOf(0, 4, 7, 10)),
+        ChordTypeDef("maj7", "maj7", intArrayOf(0, 4, 7, 11)),
+        ChordTypeDef("9", "9", intArrayOf(0, 4, 7, 10, 14)),
+        ChordTypeDef("add9", "add9", intArrayOf(0, 4, 7, 14)),
+        ChordTypeDef("maj9", "maj9", intArrayOf(0, 4, 7, 11, 14)),
+        ChordTypeDef("sus4", "sus4", intArrayOf(0, 5, 7)),
+        ChordTypeDef("7sus4", "7sus4", intArrayOf(0, 5, 7, 10)),
+        ChordTypeDef("m", "m", intArrayOf(0, 3, 7)),
+        ChordTypeDef("m6", "m6", intArrayOf(0, 3, 7, 9)),
+        ChordTypeDef("m7", "m7", intArrayOf(0, 3, 7, 10)),
+        ChordTypeDef("m9", "m9", intArrayOf(0, 3, 7, 10, 14)),
+        ChordTypeDef("madd9", "madd9", intArrayOf(0, 3, 7, 14)),
+        ChordTypeDef("msus4", "msus4", intArrayOf(0, 3, 5, 7)),
+        ChordTypeDef("m7sus4", "m7sus4", intArrayOf(0, 3, 5, 7, 10)),
+        ChordTypeDef("aug", "aug", intArrayOf(0, 4, 8)),
+        ChordTypeDef("dim", "dim", intArrayOf(0, 3, 6)),
+        ChordTypeDef("dim7", "dim7", intArrayOf(0, 3, 6, 9)),
+        ChordTypeDef("m75b", "m75b", intArrayOf(0, 3, 6, 10)),
+        ChordTypeDef("sus", "sus", intArrayOf(0, 7, 12)),
+        ChordTypeDef("7sus", "7sus", intArrayOf(0, 7, 10))
+    )
 
     private data class ChordPadSpec(
         val button: Button,
@@ -30,7 +83,20 @@ class MainActivity : AppCompatActivity() {
         val baseNotes: IntArray
     )
 
+    private data class CustomChordData(
+        val rootPc: Int,
+        val typeIndex: Int,
+        val bassPc: Int?
+    )
+
+    private data class CustomChordSlot(
+        val index: Int,
+        val button: Button,
+        var data: CustomChordData?
+    )
+
     private lateinit var chordPads: List<ChordPadSpec>
+    private lateinit var customSlots: List<CustomChordSlot>
 
     private val pickStyleLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -56,8 +122,13 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        chordOffset = prefs.getInt(KEY_CHORD_OFFSET, 0).coerceIn(-5, 5)
+        nnsMode = prefs.getBoolean(KEY_NNS_MODE, false)
+
         if (!SraEngine.nativeInit(0, 0)) {
             Toast.makeText(this, getString(R.string.toast_init_failed), Toast.LENGTH_LONG).show()
+        } else {
+            restoreSavedFiles()
         }
 
         usbMidi = UsbMidiHandler(this) { statusText ->
@@ -113,20 +184,23 @@ class MainActivity : AppCompatActivity() {
         binding.btnPartMbass.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_MBASS) }
 
         binding.btnChordFlat.setOnClickListener {
-            if (chordOffset > -6) {
+            if (chordOffset > -5) {
                 chordOffset--
+                prefs.edit().putInt(KEY_CHORD_OFFSET, chordOffset).apply()
                 updateChordPadLabels()
             }
         }
         binding.btnChordNatural.setOnClickListener {
             if (chordOffset != 0) {
                 chordOffset = 0
+                prefs.edit().putInt(KEY_CHORD_OFFSET, chordOffset).apply()
                 updateChordPadLabels()
             }
         }
         binding.btnChordSharp.setOnClickListener {
             if (chordOffset < 5) {
                 chordOffset++
+                prefs.edit().putInt(KEY_CHORD_OFFSET, chordOffset).apply()
                 updateChordPadLabels()
             }
         }
@@ -146,27 +220,74 @@ class MainActivity : AppCompatActivity() {
             ChordPadSpec(binding.btnChordFm, 5, "m", null, intArrayOf(41, 44, 48))
         )
         chordPads.forEach { setupChordPad(it) }
+
+        val customButtons = listOf(
+            binding.btnCustomChord1, binding.btnCustomChord2,
+            binding.btnCustomChord3, binding.btnCustomChord4,
+            binding.btnCustomChord5, binding.btnCustomChord6,
+            binding.btnCustomChord7, binding.btnCustomChord8,
+            binding.btnCustomChord9, binding.btnCustomChord10,
+            binding.btnCustomChord11, binding.btnCustomChord12
+        )
+        customSlots = customButtons.mapIndexed { idx, btn ->
+            CustomChordSlot(idx, btn, loadCustomChordSlot(idx))
+        }
+        customSlots.forEach { setupCustomChordPad(it) }
+
+        binding.btnNnsToggle.setOnClickListener {
+            nnsMode = !nnsMode
+            prefs.edit().putBoolean(KEY_NNS_MODE, nnsMode).apply()
+            updateChordPadLabels()
+        }
+
+        binding.btnCustomChord.setOnClickListener {
+            customEditMode = !customEditMode
+            updateChordPadLabels()
+        }
+
         updateChordPadLabels()
     }
 
-    private fun updateChordPadLabels() {
-        val sharpNames = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-        val flatNames = arrayOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
-        val names = if (chordOffset < 0) flatNames else sharpNames
-
-        chordPads.forEach { spec ->
-            val root = names[(spec.rootPc + chordOffset + 12) % 12]
-            val label = if (spec.bassPc != null) {
-                val bass = if (chordOffset == 1 && spec.bassPc == 11) {
-                    "B#"
-                } else {
-                    names[(spec.bassPc + chordOffset + 12) % 12]
-                }
-                "$root${spec.suffix}/$bass"
+    private fun formatChordLabel(rootPc: Int, suffix: String, bassPc: Int?): String {
+        val useNns = nnsMode && !customEditMode
+        if (useNns) {
+            val nnsDegrees = arrayOf("1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7")
+            val root = nnsDegrees[(rootPc + 12) % 12]
+            val nnsSuffix = suffix.replace("7", "⁷")
+            return if (bassPc != null) {
+                val bass = nnsDegrees[(bassPc + 12) % 12]
+                "$root$nnsSuffix/$bass"
             } else {
-                "$root${spec.suffix}"
+                "$root$nnsSuffix"
             }
-            spec.button.text = label
+        }
+
+        val root = NOTE_NAMES[(rootPc + chordOffset + 12) % 12]
+        return if (bassPc != null) {
+            val bass = NOTE_NAMES[(bassPc + chordOffset + 12) % 12]
+            "$root$suffix/$bass"
+        } else {
+            "$root$suffix"
+        }
+    }
+
+    private fun updateChordPadLabels() {
+        chordPads.forEach { spec ->
+            spec.button.text = formatChordLabel(spec.rootPc, spec.suffix, spec.bassPc)
+        }
+
+        customSlots.forEach { slot ->
+            val d = slot.data
+            slot.button.text = if (d != null) {
+                val suffix = chordTypes.getOrNull(d.typeIndex)?.suffix ?: ""
+                formatChordLabel(d.rootPc, suffix, d.bassPc)
+            } else {
+                ""
+            }
+            setTint(
+                slot.button,
+                if (customEditMode) 0xFF455A64.toInt() else 0xFF1E272C.toInt()
+            )
         }
 
         binding.btnChordNatural.text = when {
@@ -174,8 +295,172 @@ class MainActivity : AppCompatActivity() {
             chordOffset < 0 -> getString(R.string.btn_chord_natural_offset, "$chordOffset")
             else -> getString(R.string.btn_chord_natural)
         }
-        binding.btnChordFlat.isEnabled = chordOffset > -6
+        binding.btnChordFlat.isEnabled = chordOffset > -5
         binding.btnChordSharp.isEnabled = chordOffset < 5
+        setTint(binding.btnNnsToggle, if (nnsMode && !customEditMode) 0xFF00838F.toInt() else 0xFF37474F.toInt())
+        setTint(binding.btnCustomChord, if (customEditMode) 0xFFEF6C00.toInt() else 0xFF37474F.toInt())
+    }
+
+    private fun buildCustomChordNotes(data: CustomChordData): IntArray {
+        val def = chordTypes.getOrElse(data.typeIndex) { chordTypes[0] }
+        val baseRootNote = (if (data.rootPc >= 7) 36 else 48) + data.rootPc
+        val notes = mutableListOf<Int>()
+        val bassPc = data.bassPc
+        if (bassPc != null && bassPc != data.rootPc) {
+            val diff = (data.rootPc - bassPc + 12) % 12
+            notes.add(baseRootNote - diff + chordOffset)
+        }
+        def.intervals.forEach { interval ->
+            notes.add(baseRootNote + interval + chordOffset)
+        }
+        return notes.toIntArray()
+    }
+
+    private fun setupCustomChordPad(slot: CustomChordSlot) {
+        var activeNotes: IntArray? = null
+        slot.button.setOnTouchListener { v, event ->
+            if (customEditMode) {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        v.isPressed = false
+                        v.performClick()
+                        showEditCustomChordDialog(slot)
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                val data = slot.data ?: return@setOnTouchListener false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.isPressed = true
+                        val notes = buildCustomChordNotes(data)
+                        activeNotes = notes
+                        notes.forEach { SraEngine.nativeMidiIn(0x90, it, 100) }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.isPressed = false
+                        activeNotes?.forEach { SraEngine.nativeMidiIn(0x80, it, 0) }
+                        activeNotes = null
+                        v.performClick()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    private fun showEditCustomChordDialog(slot: CustomChordSlot) {
+        val padPx = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padPx, padPx, padPx, 0)
+        }
+
+        val lblRoot = TextView(this).apply { text = getString(R.string.label_root_note) }
+        val spRoot = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                NOTE_NAMES
+            )
+        }
+
+        val lblType = TextView(this).apply {
+            text = getString(R.string.label_chord_type)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spType = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                chordTypes.map { it.displayName }
+            )
+        }
+
+        val lblBass = TextView(this).apply {
+            text = getString(R.string.label_bass_note)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val bassOptions = listOf(getString(R.string.bass_none)) + NOTE_NAMES
+        val spBass = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                bassOptions
+            )
+        }
+
+        val existing = slot.data
+        if (existing != null) {
+            spRoot.setSelection((existing.rootPc + chordOffset + 12) % 12)
+            spType.setSelection(existing.typeIndex.coerceIn(0, chordTypes.lastIndex))
+            spBass.setSelection(
+                if (existing.bassPc != null) ((existing.bassPc + chordOffset + 12) % 12) + 1 else 0
+            )
+        }
+
+        container.addView(lblRoot)
+        container.addView(spRoot)
+        container.addView(lblType)
+        container.addView(spType)
+        container.addView(lblBass)
+        container.addView(spBass)
+
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dialog_custom_chord_title, slot.index + 1))
+            .setView(container)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                val displayedRoot = spRoot.selectedItemPosition
+                val baseRoot = (displayedRoot - chordOffset + 12) % 12
+                val typeIdx = spType.selectedItemPosition
+                val bassPos = spBass.selectedItemPosition
+                val baseBass = if (bassPos == 0) null else ((bassPos - 1) - chordOffset + 12) % 12
+
+                val newData = CustomChordData(baseRoot, typeIdx, baseBass)
+                slot.data = newData
+                saveCustomChordSlot(slot.index, newData)
+                updateChordPadLabels()
+            }
+            .setNeutralButton(R.string.btn_clear) { _, _ ->
+                slot.data = null
+                saveCustomChordSlot(slot.index, null)
+                updateChordPadLabels()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun saveCustomChordSlot(index: Int, data: CustomChordData?) {
+        val editor = prefs.edit()
+        val key = "$KEY_CUSTOM_CHORD_PREFIX$index"
+        if (data == null) {
+            editor.remove(key)
+        } else {
+            editor.putString(key, "${data.rootPc}|${data.typeIndex}|${data.bassPc ?: -1}")
+        }
+        editor.apply()
+    }
+
+    private fun loadCustomChordSlot(index: Int): CustomChordData? {
+        val raw = prefs.getString("$KEY_CUSTOM_CHORD_PREFIX$index", null) ?: return null
+        val parts = raw.split("|")
+        if (parts.size != 3) return null
+        val root = parts[0].toIntOrNull()?.takeIf { it in 0..11 } ?: return null
+        val typeIdx = parts[1].toIntOrNull()?.takeIf { it in chordTypes.indices } ?: return null
+        val bassRaw = parts[2].toIntOrNull() ?: return null
+        val bass = if (bassRaw in 0..11) bassRaw else null
+        return CustomChordData(root, typeIdx, bass)
     }
 
     private fun setupChordPad(spec: ChordPadSpec) {
@@ -201,6 +486,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun restoreSavedFiles() {
+        val styleFile = File(filesDir, STYLE_FILE_NAME)
+        if (styleFile.exists()) {
+            val bytes = runCatching { styleFile.readBytes() }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty() && SraEngine.nativeLoadStyleMemory(bytes)) {
+                savedStyleName = prefs.getString(KEY_STYLE_NAME, null)
+            }
+        }
+
+        val sf2File = File(filesDir, SF2_FILE_NAME)
+        if (sf2File.exists()) {
+            val sf2Name = prefs.getString(KEY_SF2_NAME, SF2_FILE_NAME) ?: SF2_FILE_NAME
+            binding.tvSfStatus.text = getString(R.string.sf2_loading)
+            Thread {
+                val ok = SraEngine.nativeLoadSoundFont(sf2File.absolutePath)
+                runOnUiThread {
+                    binding.tvSfStatus.text = if (ok) {
+                        getString(R.string.sf2_loaded, sf2Name)
+                    } else {
+                        getString(R.string.sf2_load_failed)
+                    }
+                }
+            }.start()
+        }
+    }
+
     private fun loadStyleFromUri(uri: Uri) {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
         if (bytes == null || bytes.isEmpty()) {
@@ -209,6 +520,11 @@ class MainActivity : AppCompatActivity() {
         }
         val ok = SraEngine.nativeLoadStyleMemory(bytes)
         val name = queryDisplayName(uri)
+        if (ok) {
+            savedStyleName = name
+            prefs.edit().putString(KEY_STYLE_NAME, name).apply()
+            runCatching { File(filesDir, STYLE_FILE_NAME).writeBytes(bytes) }
+        }
         Toast.makeText(
             this,
             if (ok) getString(R.string.toast_style_loaded, name)
@@ -221,15 +537,28 @@ class MainActivity : AppCompatActivity() {
         val name = queryDisplayName(uri)
         binding.tvSfStatus.text = getString(R.string.sf2_loading)
         Thread {
-            val dest = File(cacheDir, "active.sf2")
+            val tmp = File(filesDir, "$SF2_FILE_NAME.tmp")
+            val dest = File(filesDir, SF2_FILE_NAME)
             val copied = runCatching {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                    FileOutputStream(tmp).use { output -> input.copyTo(output) }
                 }
                 true
             }.getOrDefault(false)
 
-            val ok = copied && SraEngine.nativeLoadSoundFont(dest.absolutePath)
+            var ok = false
+            if (copied) {
+                if (tmp.renameTo(dest) || tmp.copyTo(dest, overwrite = true).let { tmp.delete(); true }) {
+                    ok = SraEngine.nativeLoadSoundFont(dest.absolutePath)
+                }
+            } else {
+                tmp.delete()
+            }
+
+            if (ok) {
+                prefs.edit().putString(KEY_SF2_NAME, name).apply()
+            }
+
             runOnUiThread {
                 binding.tvSfStatus.text = if (ok) {
                     getString(R.string.sf2_loaded, name)
@@ -259,7 +588,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val st = SraEngine.getStatus()
         binding.tvStyleName.text = if (st.styleLoaded) {
-            getString(R.string.style_loaded, st.styleName)
+            getString(R.string.style_loaded, savedStyleName ?: st.styleName)
         } else {
             getString(R.string.style_unloaded)
         }

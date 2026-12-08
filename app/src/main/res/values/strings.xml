@@ -17,6 +17,16 @@
     <string name="btn_chord_natural">Natural (0)</string>
     <string name="btn_chord_natural_offset">Natural (%1$s)</string>
     <string name="btn_chord_sharp">Sharp (+1)</string>
+    <string name="btn_nns_toggle">Chord / NNS</string>
+    <string name="btn_custom_chord">Custom Chord</string>
+    <string name="dialog_custom_chord_title">Edit Custom Chord #%1$d</string>
+    <string name="label_root_note">Root Note</string>
+    <string name="label_chord_type">Chord Type</string>
+    <string name="label_bass_note">Bass Note (Slash)</string>
+    <string name="bass_none">None (Same as Root)</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_cancel">Cancel</string>
     <string name="toast_init_failed">Engine initialization failed</string>
     <string name="toast_style_read_failed">Unable to read style file</string>
     <string name="toast_style_loaded">Style loaded: %1$s</string>
