@@ -16,11 +16,14 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_status_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
 static atomic_int g_running = 0;
 static int g_thread_started = 0;
 
 static SraCore *g_sra = NULL;
+static SraStatus g_cached_status;
+static int g_cached_status_valid = 0;
 static fluid_settings_t *g_settings = NULL;
 static fluid_synth_t *g_synth = NULL;
 static fluid_audio_driver_t *g_adriver = NULL;
@@ -54,9 +57,24 @@ static void notify_ui_update(void) {
     }
 }
 
+static void sync_status_cache_locked(void) {
+    SraStatus tmp;
+    int ok = (g_sra != NULL) ? sracore_get_status(g_sra, &tmp) : 0;
+    pthread_mutex_lock(&g_status_mutex);
+    if (ok) {
+        g_cached_status = tmp;
+        g_cached_status_valid = 1;
+    } else {
+        memset(&g_cached_status, 0, sizeof(g_cached_status));
+        g_cached_status_valid = 0;
+    }
+    pthread_mutex_unlock(&g_status_mutex);
+}
+
 static void on_state_cb(SraCore *sra, void *userdata) {
     (void)sra;
     (void)userdata;
+    sync_status_cache_locked();
     notify_ui_update();
 }
 
@@ -143,6 +161,7 @@ static void *engine_thread_fn(void *arg) {
         if (g_sra) {
             sracore_step(g_sra);
             drain_sra_to_synth();
+            sync_status_cache_locked();
             ahead = sracore_is_ahead(g_sra);
         }
         pthread_mutex_unlock(&g_mutex);
@@ -251,10 +270,12 @@ Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jint chan
     if (sracore_init(g_sra) != 0) {
         LOGE("sracore_init failed");
         cleanup_locked();
+        sync_status_cache_locked();
         pthread_mutex_unlock(&g_mutex);
         return JNI_FALSE;
     }
 
+    sync_status_cache_locked();
     pthread_mutex_unlock(&g_mutex);
 
     atomic_store(&g_running, 1);
@@ -284,6 +305,7 @@ Java_com_nazomusic_sra_SraEngine_nativeDestroy(JNIEnv *env, jobject thiz) {
 
     pthread_mutex_lock(&g_mutex);
     cleanup_locked();
+    sync_status_cache_locked();
     if (g_callback_obj) {
         (*env)->DeleteGlobalRef(env, g_callback_obj);
         g_callback_obj = NULL;
@@ -339,6 +361,7 @@ Java_com_nazomusic_sra_SraEngine_nativeLoadStyleMemory(JNIEnv *env, jobject thiz
         if (sracore_load_style_memory(g_sra, bytes, (size_t)len, SRA_SRC_AUTO)) {
             ok = JNI_TRUE;
         }
+        sync_status_cache_locked();
     }
     pthread_mutex_unlock(&g_mutex);
 
@@ -356,6 +379,7 @@ Java_com_nazomusic_sra_SraEngine_nativeCommand(JNIEnv *env, jobject thiz, jint c
     if (g_sra && cmd >= 0 && cmd < SRA_CMD_COUNT) {
         ok = sracore_command(g_sra, (SraCommand)cmd) ? JNI_TRUE : JNI_FALSE;
         drain_sra_to_synth();
+        sync_status_cache_locked();
     }
     pthread_mutex_unlock(&g_mutex);
     return ok;
@@ -370,6 +394,7 @@ Java_com_nazomusic_sra_SraEngine_nativeSetTempo(JNIEnv *env, jobject thiz, jint 
     jboolean ok = JNI_FALSE;
     if (g_sra) {
         ok = sracore_set_tempo(g_sra, (int)bpm) ? JNI_TRUE : JNI_FALSE;
+        sync_status_cache_locked();
     }
     pthread_mutex_unlock(&g_mutex);
     return ok;
@@ -384,6 +409,7 @@ Java_com_nazomusic_sra_SraEngine_nativeMidiIn(JNIEnv *env, jobject thiz, jint st
     if (g_sra) {
         sracore_midi_in(g_sra, (SRABYTE)(status & 0xFF), (SRABYTE)(data1 & 0x7F), (SRABYTE)(data2 & 0x7F));
         drain_sra_to_synth();
+        sync_status_cache_locked();
     }
     pthread_mutex_unlock(&g_mutex);
 }
@@ -394,11 +420,12 @@ Java_com_nazomusic_sra_SraEngine_nativeGetStatus(JNIEnv *env, jobject thiz, jint
     SraStatus st;
     memset(&st, 0, sizeof(st));
 
-    if (pthread_mutex_trylock(&g_mutex) != 0) {
-        return NULL;
+    pthread_mutex_lock(&g_status_mutex);
+    int ok = g_cached_status_valid;
+    if (ok) {
+        st = g_cached_status;
     }
-    int ok = (g_sra != NULL) ? sracore_get_status(g_sra, &st) : 0;
-    pthread_mutex_unlock(&g_mutex);
+    pthread_mutex_unlock(&g_status_mutex);
 
     if (!ok) {
         return (*env)->NewStringUTF(env, "||");
