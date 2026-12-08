@@ -608,7 +608,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        val st = SraEngine.getStatus()
+        val st = SraEngine.getStatus() ?: return
         binding.tvStyleName.text = if (st.styleLoaded) {
             getString(R.string.style_loaded, savedStyleName ?: st.styleName)
         } else {

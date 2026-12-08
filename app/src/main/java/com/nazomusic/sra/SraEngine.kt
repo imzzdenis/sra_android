@@ -70,10 +70,10 @@ object SraEngine {
     external fun nativeCommand(cmd: Int): Boolean
     external fun nativeSetTempo(bpm: Int): Boolean
     external fun nativeMidiIn(status: Int, data1: Int, data2: Int)
-    external fun nativeGetStatus(outInts: IntArray): String
+    external fun nativeGetStatus(outInts: IntArray): String?
 
-    fun getStatus(): Status {
-        val raw = nativeGetStatus(intBuf)
+    fun getStatus(): Status? {
+        val raw = nativeGetStatus(intBuf) ?: return null
         val parts = raw.split("|", limit = 3)
         return Status(
             styleLoaded = intBuf[0] != 0,

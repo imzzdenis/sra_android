@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -148,6 +149,8 @@ static void *engine_thread_fn(void *arg) {
 
         if (ahead) {
             usleep(1000);
+        } else {
+            sched_yield();
         }
     }
 
@@ -391,7 +394,9 @@ Java_com_nazomusic_sra_SraEngine_nativeGetStatus(JNIEnv *env, jobject thiz, jint
     SraStatus st;
     memset(&st, 0, sizeof(st));
 
-    pthread_mutex_lock(&g_mutex);
+    if (pthread_mutex_trylock(&g_mutex) != 0) {
+        return NULL;
+    }
     int ok = (g_sra != NULL) ? sracore_get_status(g_sra, &st) : 0;
     pthread_mutex_unlock(&g_mutex);
 
