@@ -62,3 +62,5 @@ Compatible soundfonts for SRA: https://archive.org/details/SF_zzdenis
 **SRA for Android** and **`libsracore`** are licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for full terms.
 
 This project also integrates compatible open-source components including FluidSynth (LGPL-2.1-or-later), GLib / libsndfile (LGPL-2.1-or-later), and Google Oboe / AndroidX (Apache-2.0).
+
+Default SoundFont (Full edition): GeneralUser GS by S. Christian Collins (licensed under GeneralUser GS License v2.0).

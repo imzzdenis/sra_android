@@ -96,6 +96,18 @@ jobs:
           print("include:", os.listdir(inc_dst))
           EOF
 
+      - name: Build sf3convert & Compress GeneralUser-GS to SF3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config qtbase5-dev libqt5xml5 libsndfile1-dev libogg-dev libvorbis-dev
+          git clone --depth 1 https://github.com/musescore/sftools.git /tmp/sftools
+          cmake -S /tmp/sftools -B /tmp/sftools/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/sftools/build -j$(nproc)
+          curl -L -o /tmp/GeneralUser-GS.sf2 https://github.com/mrbumpy409/GeneralUser-GS/raw/main/GeneralUser-GS.sf2
+          mkdir -p app/src/full/assets
+          /tmp/sftools/build/sf3convert -z -q 0.4 /tmp/GeneralUser-GS.sf2 app/src/full/assets/default.sf3
+          ls -lh app/src/full/assets/default.sf3
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -107,11 +119,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Lite and Full Debug APKs
+        run: gradle assembleLiteDebug assembleFullDebug --no-daemon
 
-      - name: Upload Debug APK
+      - name: Upload Lite Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: sra-android-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: sra-android-lite-debug-apk
+          path: app/build/outputs/apk/lite/debug/app-lite-debug.apk
+
+      - name: Upload Full Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-android-full-debug-apk
+          path: app/build/outputs/apk/full/debug/app-full-debug.apk

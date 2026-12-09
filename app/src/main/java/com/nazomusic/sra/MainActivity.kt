@@ -64,6 +64,8 @@ class MainActivity : AppCompatActivity() {
         private const val STYLE_FILE_NAME = "last_style.bin"
         private const val SF2_FILE_NAME = "active.sf2"
         private const val DEFAULT_STYLE_ASSET = "style0.mid"
+        private const val DEFAULT_SF_ASSET = "default.sf3"
+        private const val DEFAULT_SF_LABEL = "GeneralUser-GS (SF3)"
         private const val CTRL_CFG_NAME = "ctrl.cfg"
         private const val INIT_HEX_NAME = "sra_init.hex"
         private val NOTE_NAMES = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
@@ -594,6 +596,44 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
+    private fun hasDefaultSoundFontAsset(): Boolean {
+        return runCatching {
+            assets.list("")?.contains(DEFAULT_SF_ASSET) == true
+        }.getOrDefault(false)
+    }
+
+    private fun loadDefaultSoundFontFromAssets(showToast: Boolean = false) {
+        binding.tvSfStatus.text = getString(R.string.sf2_loading)
+        Thread {
+            val dest = File(filesDir, SF2_FILE_NAME)
+            val copied = runCatching {
+                assets.open(DEFAULT_SF_ASSET).use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
+                true
+            }.getOrDefault(false)
+            val ok = copied && SraEngine.nativeLoadSoundFont(dest.absolutePath)
+            if (ok) {
+                prefs.edit().putString(KEY_SF2_NAME, DEFAULT_SF_LABEL).apply()
+            }
+            runOnUiThread {
+                binding.tvSfStatus.text = if (ok) {
+                    getString(R.string.sf2_loaded, DEFAULT_SF_LABEL)
+                } else {
+                    getString(R.string.sf2_load_failed)
+                }
+                if (showToast) {
+                    Toast.makeText(
+                        this,
+                        if (ok) getString(R.string.toast_default_sf_loaded)
+                        else getString(R.string.sf2_load_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
     private fun restoreSavedFiles() {
         val styleFile = File(filesDir, STYLE_FILE_NAME)
         if (styleFile.exists()) {
@@ -619,6 +659,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }.start()
+        } else if (hasDefaultSoundFontAsset()) {
+            loadDefaultSoundFontFromAssets()
         }
     }
 
@@ -847,6 +889,16 @@ class MainActivity : AppCompatActivity() {
         container.addView(btnPickCfg)
         container.addView(btnPickHex)
         container.addView(btnDefaultStyle)
+        if (hasDefaultSoundFontAsset()) {
+            val btnDefaultSf = Button(this).apply {
+                text = getString(R.string.btn_reset_default_sf)
+                setOnClickListener {
+                    dialog?.dismiss()
+                    loadDefaultSoundFontFromAssets(showToast = true)
+                }
+            }
+            container.addView(btnDefaultSf)
+        }
 
         val scrollWrapper = ScrollView(this).apply {
             addView(container)

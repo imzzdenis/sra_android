@@ -25,6 +25,18 @@ android {
         }
     }
 
+    flavorDimensions += "soundfont"
+    productFlavors {
+        create("lite") {
+            dimension = "soundfont"
+            versionNameSuffix = "-lite"
+        }
+        create("full") {
+            dimension = "soundfont"
+            versionNameSuffix = "-full"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

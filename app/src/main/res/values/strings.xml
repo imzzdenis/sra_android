@@ -30,6 +30,8 @@
     <string name="label_reverb_level">Reverb Level: %1$d%%</string>
     <string name="label_reverb_room">Reverb Room Size: %1$d%%</string>
     <string name="label_chorus_level">Chorus Level: %1$d%%</string>
+    <string name="btn_reset_default_sf">Load Default SoundFont (SF3)</string>
+    <string name="toast_default_sf_loaded">Loaded default SoundFont: GeneralUser-GS (SF3)</string>
     <string name="ble_scan_title">Bluetooth MIDI Devices</string>
     <string name="ble_scanning">Scanning for BLE MIDI devices…</string>
     <string name="ble_no_devices">No BLE MIDI devices found</string>
