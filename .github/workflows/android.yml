@@ -101,7 +101,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake pkg-config qtbase5-dev libqt5xml5 libsndfile1-dev libogg-dev libvorbis-dev
           git clone --depth 1 https://github.com/musescore/sftools.git /tmp/sftools
-          cmake -S /tmp/sftools -B /tmp/sftools/build -DCMAKE_BUILD_TYPE=Release
+          cmake -S /tmp/sftools -B /tmp/sftools/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build /tmp/sftools/build -j$(nproc)
           curl -L -o /tmp/GeneralUser-GS.sf2 https://github.com/mrbumpy409/GeneralUser-GS/raw/main/GeneralUser-GS.sf2
           mkdir -p app/src/full/assets
