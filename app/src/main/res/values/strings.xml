@@ -27,6 +27,9 @@
     <string name="toast_file_saved_restart">Saved %1$s. Please restart the app to apply.</string>
     <string name="toast_file_read_failed">Unable to read selected file</string>
     <string name="toast_default_style_loaded">Loaded default style: style0.mid</string>
+    <string name="label_reverb_level">Reverb Level: %1$d%%</string>
+    <string name="label_reverb_room">Reverb Room Size: %1$d%%</string>
+    <string name="label_chorus_level">Chorus Level: %1$d%%</string>
     <string name="ble_scan_title">Bluetooth MIDI Devices</string>
     <string name="ble_scanning">Scanning for BLE MIDI devices…</string>
     <string name="ble_no_devices">No BLE MIDI devices found</string>

@@ -23,6 +23,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -56,6 +57,9 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_CHANNEL = "key_channel"
         private const val KEY_CTRL_OFFSET = "ctrl_offset"
         private const val KEY_CTRL_DEVICE_NAME = "ctrl_device_name"
+        private const val KEY_REVERB_LEVEL = "reverb_level"
+        private const val KEY_REVERB_ROOM = "reverb_room"
+        private const val KEY_CHORUS_LEVEL = "chorus_level"
         private const val KEY_CUSTOM_CHORD_PREFIX = "custom_chord_"
         private const val STYLE_FILE_NAME = "last_style.bin"
         private const val SF2_FILE_NAME = "active.sf2"
@@ -186,6 +190,10 @@ class MainActivity : AppCompatActivity() {
         if (!SraEngine.nativeInit(filesDir.absolutePath, initChannel, initOffset)) {
             Toast.makeText(this, getString(R.string.toast_init_failed), Toast.LENGTH_LONG).show()
         } else {
+            val revLevel = prefs.getInt(KEY_REVERB_LEVEL, 90).coerceIn(0, 100)
+            val revRoom = prefs.getInt(KEY_REVERB_ROOM, 40).coerceIn(0, 100)
+            val choLevel = prefs.getInt(KEY_CHORUS_LEVEL, 40).coerceIn(0, 100)
+            SraEngine.nativeSetEffects(revLevel, revRoom, choLevel)
             restoreSavedFiles()
         }
 
@@ -774,6 +782,50 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        var curRevLevel = prefs.getInt(KEY_REVERB_LEVEL, 90).coerceIn(0, 100)
+        var curRevRoom = prefs.getInt(KEY_REVERB_ROOM, 40).coerceIn(0, 100)
+        var curChoLevel = prefs.getInt(KEY_CHORUS_LEVEL, 40).coerceIn(0, 100)
+        val savedRevLevel = curRevLevel
+        val savedRevRoom = curRevRoom
+        val savedChoLevel = curChoLevel
+
+        fun createEffectSlider(
+            labelRes: Int,
+            initial: Int,
+            onChange: (Int) -> Unit
+        ): Pair<TextView, SeekBar> {
+            val lbl = TextView(this).apply {
+                text = getString(labelRes, initial)
+                setPadding(0, padPx / 2, 0, 0)
+            }
+            val bar = SeekBar(this).apply {
+                max = 100
+                progress = initial
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        lbl.text = getString(labelRes, progress)
+                        onChange(progress)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                })
+            }
+            return lbl to bar
+        }
+
+        val (lblRevLvl, sbRevLvl) = createEffectSlider(R.string.label_reverb_level, curRevLevel) {
+            curRevLevel = it
+            SraEngine.nativeSetEffects(curRevLevel, curRevRoom, curChoLevel)
+        }
+        val (lblRevRoom, sbRevRoom) = createEffectSlider(R.string.label_reverb_room, curRevRoom) {
+            curRevRoom = it
+            SraEngine.nativeSetEffects(curRevLevel, curRevRoom, curChoLevel)
+        }
+        val (lblChoLvl, sbChoLvl) = createEffectSlider(R.string.label_chorus_level, curChoLevel) {
+            curChoLevel = it
+            SraEngine.nativeSetEffects(curRevLevel, curRevRoom, curChoLevel)
+        }
+
         container.addView(btnBle)
         container.addView(lblCh)
         container.addView(spCh)
@@ -781,6 +833,12 @@ class MainActivity : AppCompatActivity() {
         container.addView(spOffset)
         container.addView(lblCtrlDev)
         container.addView(spCtrlDev)
+        container.addView(lblRevLvl)
+        container.addView(sbRevLvl)
+        container.addView(lblRevRoom)
+        container.addView(sbRevRoom)
+        container.addView(lblChoLvl)
+        container.addView(sbChoLvl)
         container.addView(btnPickCfg)
         container.addView(btnPickHex)
         container.addView(btnDefaultStyle)
@@ -797,6 +855,13 @@ class MainActivity : AppCompatActivity() {
                 val newOffset = allowedOffsets[spOffset.selectedItemPosition]
                 val ctrlPos = spCtrlDev.selectedItemPosition
                 val newCtrlName = if (ctrlPos == 0) null else ctrlCandidates[ctrlPos]
+
+                prefs.edit()
+                    .putInt(KEY_REVERB_LEVEL, curRevLevel)
+                    .putInt(KEY_REVERB_ROOM, curRevRoom)
+                    .putInt(KEY_CHORUS_LEVEL, curChoLevel)
+                    .apply()
+                SraEngine.nativeSetEffects(curRevLevel, curRevRoom, curChoLevel)
 
                 if (newCtrlName != curCtrlName) {
                     prefs.edit().apply {
@@ -818,7 +883,12 @@ class MainActivity : AppCompatActivity() {
                     ).show()
                 }
             }
-            .setNegativeButton(R.string.btn_cancel, null)
+            .setNegativeButton(R.string.btn_cancel) { _, _ ->
+                SraEngine.nativeSetEffects(savedRevLevel, savedRevRoom, savedChoLevel)
+            }
+            .setOnCancelListener {
+                SraEngine.nativeSetEffects(savedRevLevel, savedRevRoom, savedChoLevel)
+            }
             .create()
 
         dialog.show()

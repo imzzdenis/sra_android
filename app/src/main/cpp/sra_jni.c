@@ -436,6 +436,28 @@ Java_com_nazomusic_sra_SraEngine_nativeMidiCtrlIn(JNIEnv *env, jobject thiz, jin
     pthread_mutex_unlock(&g_mutex);
 }
 
+JNIEXPORT void JNICALL
+Java_com_nazomusic_sra_SraEngine_nativeSetEffects(JNIEnv *env, jobject thiz,
+                                                  jint reverbLevel, jint reverbRoom, jint chorusLevel) {
+    (void)env;
+    (void)thiz;
+
+    int revLvl = (reverbLevel < 0) ? 0 : (reverbLevel > 100 ? 100 : reverbLevel);
+    int revRm  = (reverbRoom  < 0) ? 0 : (reverbRoom  > 100 ? 100 : reverbRoom);
+    int choLvl = (chorusLevel < 0) ? 0 : (chorusLevel > 100 ? 100 : chorusLevel);
+
+    pthread_mutex_lock(&g_mutex);
+    if (g_synth) {
+        fluid_synth_reverb_on(g_synth, -1, revLvl > 0 ? 1 : 0);
+        fluid_synth_set_reverb_group_level(g_synth, -1, revLvl / 100.0);
+        fluid_synth_set_reverb_group_roomsize(g_synth, -1, revRm / 100.0);
+
+        fluid_synth_chorus_on(g_synth, -1, choLvl > 0 ? 1 : 0);
+        fluid_synth_set_chorus_group_level(g_synth, -1, (choLvl / 100.0) * 5.0);
+    }
+    pthread_mutex_unlock(&g_mutex);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_nazomusic_sra_SraEngine_nativeGetStatus(JNIEnv *env, jobject thiz, jintArray outInts) {
     (void)thiz;
