@@ -1,5 +1,7 @@
 # SRA for Android（即時軟體自動伴奏器）
 
+*by ZZ-Denis @ NazoMusic*
+
 **Software-based Real-time Arranger (SRA) for Android** 採用與 **SRA for Linux / Windows** 完全相同的 **`libsracore`** 核心引擎，因此桌面版既有的自動伴奏核心能力（節奏解析、即時和弦辨識、段落過門與變奏切換）都能原汁原味帶到手機上。
 
 在實際使用上，Android 版本甚至比桌面版更輕便實用：它直接內建 **FluidSynth** 合成器並透過 **AAudio 低延遲音訊通道**發聲，免除電腦端繁瑣的軟體音源設定；同時支援 **OTG USB MIDI 隨插即用** 與 **藍牙 MIDI（BLE MIDI）**，並提供專為觸控設計的和弦演奏面板。
@@ -44,6 +46,12 @@
 2. 點擊上方 **「選擇節奏檔 (.mid/.stl/.sty)」** 載入節奏檔。
 3. 按下 **`START`**（或先按 **`SYNC`** 再點下方觸控和弦鍵／彈奏 USB MIDI 鍵盤）即可開始伴奏。
    * 建議使用**有線耳機**或手機喇叭以獲得最佳低延遲體驗（藍牙耳機本身會產生約 100～300 ms 傳輸延遲）。
+
+---
+
+## 音色庫資源
+
+Compatible soundfonts for SRA: https://archive.org/details/SF_zzdenis
 
 ---
 

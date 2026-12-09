@@ -1,5 +1,7 @@
 # SRA for Android (Software-based Real-time Arranger)
 
+*by ZZ-Denis @ NazoMusic*
+
 **SRA for Android** brings the exact same **`libsracore`** real-time arranger engine from **SRA for Linux / Windows** to Android devices. Core arranger capabilities—including style playback, chord recognition, section transitions, and multi-format style parsing—are carried over directly from the desktop engine.
 
 In many everyday scenarios, the Android edition is even more practical than the desktop version: it bundles a **FluidSynth** SoundFont synthesizer with **low-latency AAudio** output (via Oboe), offers **plug-and-play OTG USB MIDI** and **Bluetooth LE MIDI (BLE MIDI)** without complex driver configuration, and provides an on-screen touch chord & arranger control surface ready to play anywhere.
@@ -46,6 +48,12 @@ In many everyday scenarios, the Android edition is even more practical than the 
 2. Tap **Load Style (.mid/.stl/.sty)** to load a style file.
 3. Tap **START** (or **SYNC** followed by a chord pad / USB MIDI chord) to begin playing.
    * For the lowest audio latency, use **wired headphones** or the device speaker (Bluetooth audio adds ~100–300 ms latency).
+
+---
+
+## SoundFonts
+
+Compatible soundfonts for SRA: https://archive.org/details/SF_zzdenis
 
 ---
 
