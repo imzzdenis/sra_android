@@ -10,7 +10,8 @@
 #include <string.h>
 
 /* SRA stage 1's "每小節開頭補值" switches - conceptually shared with
-   stl.c's identically-named/valued copy of these same three macros: every bar of
+   stl.c's identically-named/valued copy of these same three macros (see
+   RENG_STL.md/RENG_STY.md's "每小節開頭補值" section): every bar of
    --sra 1 output gets a Bank Select(CC#0/CC#32)+Program Change refresh
    reflecting that channel's currently-tracked patch state (if
    SRA1_REFRESH_PATCH_PER_BAR), an unconditional Pitch Bend-center reset
@@ -26,7 +27,8 @@
 #define SRA1_RESET_PITCH_BEND_PER_BAR 1
 #define SRA1_RESET_MODULATION_PER_BAR 1
 
-/* Switches, STL/STY common names/values - see stl.c's
+/* User-mandated switches (see RENG_STL.md/RENG_STY.md's "是否填補
+   CC7/CC10" section), STL/STY common names/values - see stl.c's
    identical copy of these same two macros for the full rationale. The
    one STY-specific wrinkle: setup_state[]'s volume/pan fields (see
    sty_to_smf_sra1()) are initialized to the GM defaults below
@@ -38,18 +40,20 @@
 #define SRA1_REFRESH_VOLUME_PER_BAR 1
 #define SRA1_REFRESH_PAN_PER_BAR    1
 
-/* Switch, STL/STY common name/value - see stl.c's identical copy of
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md's "是否填補 CC11"
+   section), STL/STY common name/value - see stl.c's identical copy of
    this macro for the full rationale (GM default 127 "wide open", safe
    alongside CC11's common use for continuous swells/ramps since this
    only ever fills a bar head that has no real CC11 event of its own). */
 #define SRA1_REFRESH_EXPRESSION_PER_BAR 1
 
-/* Switch, STL/STY common
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), STL/STY common
    name/value: whether every bar of --sra 1 output also gets a "GCV"
    (General Chord Voicing) marker - a Control Change on that bar's own
    output channel, controller MIDI_CC_SRA_GCV, value 0 = off / 127 = on
-   (see sra1_push_gcv() for why it has to carry a channel)
-   - unconditional,
+   (it was a Sequencer-Specific FF 7F meta event with payload ASCII
+   "GCV" + a state byte until 2026-11-25; see sra1_push_gcv() for why it
+   had to carry a channel) - unconditional,
    every bar, every channel that has content in that segment, never
    skipped (unlike SRA1_REFRESH_PATCH_PER_BAR etc. above, which skip a
    bar already covered by a real event - a source file has no GCV of its
@@ -59,20 +63,25 @@
    indistinguishable on the wire, which is exactly why
    MIDI_CC_SRA_GCV moved off 102 (see its own comment).
    Defaults to 1 (always include). .STY has no native ACV-equivalent
-   concept at all (that's an .STL-only, still-undecoded feature), unlike
-   stl.c's own copy of this macro for the .STL side,
+   concept at all (that's an .STL-only, still-undecoded feature - see
+   RENG_STL.md's "ACV 是不是用來標示 PAD 性質"/"ACV 屬於區段屬性"
+   sections) - see stl.c's own copy of this macro for the .STL side,
    where the state IS derived from file content (`t->acv_count > 0`).
 
-   On .STY's side, by design requirement, the state is now derived from CASM's
+   On .STY's side, per the user's explicit requirement (see
+   RENG_STY.md's "STEP5" section), the state is now derived from CASM's
    own Retrigger Rule (RTR) instead of a fixed channel number: on when
    this OUTPUT channel's current style part's CASM entry has RTR == 01H
    ("Pitch shift") or 02H ("Pitch shift to root") - the spec's own
    meaning for both, "how notes held through a chord change are
    handled", reused here as this project's own proxy for "this channel
-   sounds PAD-like". Always checks range_mid specifically: a Ctb2 entry
-   can have up to 3 independent RTR values - low/mid/high, see
-   sty_casm_entry_t - and the mid range is the one used here. This
-   REPLACES the previous "on for output
+   sounds PAD-like" (corpus-wide channel-label survey, see RENG_STY.md,
+   confirms Pad/Strings-type channels are indeed overwhelmingly one of
+   these two RTR values) - off otherwise (including when CASM has
+   nothing to say about this channel at all). Always checks
+   range_mid specifically (a Ctb2 entry can have up to 3 independent RTR
+   values - low/mid/high, see sty_casm_entry_t - per the user's explicit
+   choice, not the other two). This REPLACES the previous "on for output
    channel 6 (Pad) only" rule entirely, not a separate mechanism
    alongside it - sty_emit_order_filled()'s own casm_src_for_output[]
    reverse-lookup (source channel -> output channel, the direction
@@ -80,7 +89,7 @@
    per-output-channel check possible. */
 #define SRA1_INCLUDE_GCV_PER_BAR 1
 
-/* Switch, conceptually
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), conceptually
    shared with stl.c's identically-named copy of this same macro:
    whether a "manual channel" event - one whose CANONICAL channel
    (source channel looked up in CASM's own channel_remap, see
@@ -92,9 +101,10 @@
    output .mid at all. Defaults to 0 (false): manual-channel events are
    DROPPED, not copied - this is what eliminates the channel collision
    between STY_SRA1_FINAL_CHANNEL's Chord 1/Chord 2/Pad destinations
-   (4/5/6) and the real, non-empty manual-channel content that files
-   carry on those exact same channel numbers. By design this only gates
-   --sra 1/2
+   (4/5/6) and the real, non-empty manual-channel content this project's
+   own corpus was found to have on those exact same channel numbers (see
+   RENG_STY.md's "manual channel 碰撞" section). Per the user's
+   explicit, later requirement, this only gates --sra 1/2
    (sty_to_smf_sra1()) now - copy_range() takes an explicit
    `convert_manual` PARAMETER rather than checking this macro directly
    (same shape as CONVERT_SUB_RHYTHM_EVENTS's own scoping below),
@@ -111,7 +121,7 @@
    switches above. */
 #define CONVERT_MANUAL_CHANNEL_EVENTS 0
 
-/* Switch, sty2mid-ONLY - no stl.c
+/* User-mandated switch (see RENG_STY.md), sty2mid-ONLY - no stl.c
    counterpart, since .STL has no Sub Rhythm concept at all: whether
    "Sub Rhythm" (canonical channel 8, 0-based = channel 9 1-based -
    "Secondary percussion instruments" per the spec's own Table; checked
@@ -123,7 +133,7 @@
    authored assuming a second drum-kit-mapped channel, same as the
    primary Rhythm channel (10) - plays back as ordinary pitched notes on
    whatever Program Change happens to be set, producing the "wrong"/
-   odd-sounding result. Scoped to --sra 1 only (per
+   odd-sounding result the user identified. Scoped to --sra 1 only (per
    explicit user request) via an explicit parameter threaded through
    copy_range()/sra1_compute_bar_cells(), NOT copy_range()'s own
    unconditional macro check the way CONVERT_MANUAL_CHANNEL_EVENTS
@@ -131,12 +141,12 @@
    Rhythm content regardless of this macro's value. */
 #define CONVERT_SUB_RHYTHM_EVENTS 0
 
-/* Switch, sty2mid-ONLY - no stl.c counterpart (.STL has no
+/* User-mandated switch, sty2mid-ONLY - no stl.c counterpart (.STL has no
    notion of a per-section Set Tempo event at all, only the file-global
    Main/Fill/Ending split this macro doesn't touch). Whether in-style-part
-   Set Tempo meta-events (0xFF 0x51) - the real ritardando/accelerando
-   curves that Ending sections, and occasionally Intro sections, carry -
-   get copied into --sra
+   Set Tempo meta-events (0xFF 0x51) - e.g. the real ritardando/accelerando
+   curves corpus-verified in Ending sections, and a handful of Intro
+   sections, see SPEC_STY.md's own "Tempo" section - get copied into --sra
    1/2 output. Defaults to 0 (false): not converted, matching every other
    stage's existing behavior (sty_to_smf()/sty_to_smf_sra() - native/stage
    0 - already never copy any Set Tempo event found inside a style part,
@@ -149,14 +159,16 @@
    keep today's behavior regardless of this macro's value. */
 #define CONVERT_TEMPO_EVENTS 0
 
-/* Switch, STL/STY common
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), STL/STY common
    name/value: whether the output .mid gets exactly one whole blank bar
    of silence prepended at the very start, with every marker/note/Program
    Change/Control Change - everything sty_emit_order()/
    sty_emit_order_filled() produce - pushed back to start right after
    that one bar. Defaults to 1 (always pad). Deliberately NOT an attempt
-   to detect or "fix" a pickup/anacrusis bar; this is simply an unconditional one-bar
-   lead-in, independent of the source file's own content. By design
+   to detect or "fix" a pickup/anacrusis bar - see RENG_STL.md's "使用者
+   要求:實作「填補弱起小節」機制" section for why that idea was
+   deliberately NOT implemented; this is simply an unconditional one-bar
+   lead-in, independent of the source file's own content. Per the user's
    explicit choice, Tempo/Time Signature stay at tick 0 (sty_build_header()
    is untouched) so the padded bar still plays at the correct tempo/time
    signature, and so does the Setup block's own channel initialization
@@ -165,38 +177,45 @@
    the padded bar, not just after it) - only the real section content
    shifts.
 
-   By design, this is --sra 0/1/2 ONLY
+   Per the user's explicit, later requirement, this is --sra 0/1/2 ONLY
    (sty_to_smf_sra()/sty_to_smf_sra1(), both via sty_to_smf_ordered()'s
    own discard_setup_length parameter for --sra 0 - see its own comment)
    - sty_to_smf() (no --sra flag) never pads, regardless of this macro's
    value, and keeps sty_build_header()'s own setup_end_tick starting
-   point untouched.
+   point untouched - see RENG_STL.md's "define 作用範圍" table for the
+   full per-stage matrix.
 
    For every caller this DOES apply to, it deliberately DISCARDS
    sty->setup_end_tick first (sty_build_header() itself always leaves
    *current_tick at setup_end_tick - see its own comment - so every
    such caller explicitly resets *current_tick to 0 before applying this
    macro): the lead-in is always exactly one bar, period, never "one bar
-   PLUS whatever gap the Setup block's own marker happened to leave".
-   A Setup block's real content sits at tick 0 with nothing scattered
-   between there and setup_end_tick, so discarding that gap loses no
-   real data: it is filler, an incidental side effect of setup_end_tick
-   being a fixed 7680-tick authoring convention unrelated to any file's
-   own bar length. For a file whose bar is not exactly 7680 ticks - a
-   3/4 style, say - preserving that gap leaves the first real section
-   NOT bar-aligned, landing mid-bar instead of on beat 1.
-   Discarding setup_end_tick WITHOUT then padding has a second,
-   independent failure mode: it makes the first real section's own
+   PLUS whatever gap the Setup block's own marker happened to leave" -
+   see RENG_STY.md's "使用者追問:`sty2mid` 轉出的 `.mid` 裡 IntroA 怎麼
+   都從第三小節才開始?" section for why. Corpus-verified (22/22 files):
+   every Setup block's own real content sits at tick 0 with nothing at
+   all scattered between there and setup_end_tick, so discarding that
+   gap loses no real data - it was never anything but filler, an
+   incidental side effect of setup_end_tick being a fixed 7680-tick
+   authoring convention unrelated to any file's own bar length (and, for
+   a file whose own bar isn't exactly 7680 ticks - e.g. PopWaltz.T108.prs,
+   3/4 time - preserving that gap used to leave the first real section
+   NOT bar-aligned at all, landing mid-bar instead of on beat 1).
+   Discarding setup_end_tick WITHOUT then padding (an --sra 0 combination
+   briefly tried and reverted) also has a second, independent failure
+   mode worth remembering: it makes the first real section's own
    replay_setup() call land at the exact same tick (0) as the Setup
    block's own real content, producing a redundant duplicate of every
-   Program Change/Control Change the Setup block already pushed there. */
+   Program Change/Control Change the Setup block already pushed there -
+   see RENG_STY.md's own section on this. */
 #define PAD_LEADING_BLANK_BAR 1
 
-/* Switch, sty2mid-ONLY, in preparation
+/* User-mandated switch (see RENG_STY.md), sty2mid-ONLY, in preparation
    for sty_filter_note()'s own future NTR/NTT step (currently a stub -
    see that function's own comment): whether a channel whose CASM NTR
    (Note Transposition Rule) is "Guitar" (Ctb2 value 02H/82H - Table 15
-   byte 0) gets run through the Filter at all. Guitar NTR uses its own, structurally
+   byte 0, chapter 5.2.5/5.2.5.2 of StyleFileDescription_v21.pdf) gets
+   run through the Filter at all. Guitar NTR uses its own, structurally
    different NTT sub-table (All-Purpose/Stroke/Arpeggio - NOT the usual
    Melody/Chord/Bass/Melodic Minor/Harmonic Minor/Dorian vocabulary every
    other NTR value uses), so it is expected to need its own, separate
@@ -225,9 +244,14 @@
    a future SRA-private flag can take the next number without a re-think.
    Value is a switch, written 0 = off / 127 = on, to be read back with
    the usual >= 64 threshold.
-   110 rather than 102: some source files carry controller 102 of
-   their own, which would be indistinguishable from the per-bar GCV
-   marker on the wire.
+   The number was 102 until 2026-11-27, when a corpus-wide bar-alignment
+   audit found 3 of the 331 convertible .STL files whose OWN source data
+   already uses controller 102 (see REFACTOR.md's "每小節初始化是否落在
+   第一拍" section): the per-bar GCV marker and real source data were
+   indistinguishable on the wire. A full controller census over every
+   converted file showed CC 103-119 completely unused across the whole
+   corpus, so 110 was picked - far enough from 102 to leave the whole
+   103-109 range clear of the known collision as well.
    NOT shared with stl.c's identical define, by design - each converter
    keeps its own copy, like the MIDI_CC_* defines above. */
 #define MIDI_CC_SRA_GCV         110u
@@ -398,8 +422,9 @@ static void parse_cseg(const uint8_t *data, uint32_t len, sty_file_t *out) {
                 } else if (!is_ctb2 && inner_len >= 26) {
                     /* Table 12: a single NTR/NTT/HighKey/NoteLow/
                        NoteHigh/RTR set (no low/mid/high split) - spec-
-                       only, untested (see sty.h's file header
-                       comment: real files use "Ctb2"). Stored into
+                       only, not corpus-verified (see sty.h's file
+                       header comment: this project's whole 22-file
+                       corpus uses exclusively "Ctb2"). Stored into
                        range_mid only; mid_low_note/mid_high_note are
                        left at their "whole keyboard, no split" defaults
                        (0 / 0, matching Ctb2's own "unused" sentinel for
@@ -598,7 +623,7 @@ void sty_free(sty_file_t *sty) {
    There used to be a parallel meta-event shape (is_meta/meta_type/
    meta_data/meta_len, written via smf_track_add_meta(), mirroring
    stl.c's raw_event_t); GCV was its only user and became a Control
-   Change, so the whole meta path was removed.  The meta
+   Change on 2026-11-25, so the whole meta path was removed.  The meta
    events this converter still emits - track name, markers, tempo, time
    signature - are added to the track directly, not through here. */
 typedef struct {
@@ -615,7 +640,8 @@ typedef struct {
     uint32_t cap;
 } chan_events_t;
 
-/* IMPORTANT, rule: when Bank Select (CC#0/CC#32) + Program Change share a tick
+/* IMPORTANT, user-mandated rule (see RENG_STL.md/RENG_STY.md's "重要規則"
+   section): when Bank Select (CC#0/CC#32) + Program Change share a tick
    with a Note On in the final output, they must come before it - the
    instrument must be set before the note sounds. This function has NO
    sort step - events land in the output in exactly the order they were
@@ -623,8 +649,9 @@ typedef struct {
    same order unchanged. Today this holds only because (1) replay_setup()
    is always called before copy_range() for the same section (so its
    events land first by call order, not by an explicit sort), and (2) the
-   source files' own recorded Bank Select/Program Change already comes
-   before same-tick notes. Ordinary CC does NOT carry that guarantee.
+   real corpus's own recorded Bank Select/Program Change already comes
+   before same-tick notes (verified: 0 violations across all 22 files -
+   ordinary CC does NOT have this guarantee, 34 violations found there).
    Any future change that reorders, inserts, or duplicates events here
    (a new --sra stage, a new channel remap, a new fill mechanism, etc.)
    must not break this ordering. If a future case can't rely on call
@@ -679,7 +706,9 @@ typedef struct {
 
 /* Table 12/15 "Source/target chord type" code for one of the 3 values
    this library's x3-chord convention needs - same 0x00-0x21 vocabulary
-   CASM's own Source Chord Type field uses (Table 12). */
+   CASM's own Source Chord Type field uses (StyleFileDescription_v21.pdf
+   chapter 4.6.3.3 Table 12; also ProcNTT_C.c's own doc comment, which
+   lists these same 3 values as its worked examples). */
 static uint8_t sty_filter_target_chord_code(sty_filter_chord_t target) {
     switch (target) {
         case STY_FILTER_CHORD_MAJOR: return 0x00; /* Maj */
@@ -718,10 +747,13 @@ static const sty_ntt_range_t *sty_filter_pick_range(const sty_casm_entry_t *casm
 }
 
 /* One semitone-offset lookup into sty_ntt_tb.h's 6 tables, selected by
-   NTT value, using the NEWER Ctb2 NTT numbering (Table 15), NOT the
-   older Ctab byte-21 table's different numbering. The two numberings
-   genuinely differ; real files use Ctb2, so its numbering is the one
-   that matters here. Bit 7 of the raw ntt byte is a separate
+   NTT value - per the user's explicit confirmation, using the NEWER
+   Ctb2 spec's own NTT numbering (StyleFileDescription_v21.pdf chapter
+   4.6.3.6 Table 15), NOT the older Ctab byte-21 table's different
+   numbering ProcNTT_C.c's own doc comment happens to describe (the spec
+   itself warns these two numberings differ - see sty.h's file header
+   comment: this project's corpus is 100% Ctb2, so Ctb2's numbering is
+   the one that matters here). Bit 7 of the raw ntt byte is a separate
    "Bass on/off" flag (Table 15 byte 1's own note), not part of the
    table selector, so it's masked off first.
 
@@ -813,7 +845,8 @@ static uint8_t sty_filter_guitar_note(uint8_t source_note, sty_filter_chord_t ta
    means CASM has nothing to say about this channel for this style part,
    so the note passes through completely unmodified.
 
-   Implements the 5-step design - ported from doc/ProcNTT_C.c's own reference
+   Implements the user's own 5-step design (see RENG_STY.md for the
+   full discussion) - ported from doc/ProcNTT_C.c's own reference
    transpose_from_c_root() algorithm, using sty_ntt_tb.h's 6 tables, with
    one interpretive choice worth flagging explicitly: ProcNTT_C.c takes
    an explicit target root parameter, but this library's x3-chord
@@ -838,7 +871,8 @@ static uint8_t sty_filter_guitar_note(uint8_t source_note, sty_filter_chord_t ta
    doesn't fit this function's per-note signature (it's a per-bar, per-
    channel decision, not a per-note one) - it has its own, separate hook
    in sty_emit_order_filled() instead, alongside the existing
-   SRA1_INCLUDE_GCV_PER_BAR/sra1_push_gcv() per-bar mechanism. */
+   SRA1_INCLUDE_GCV_PER_BAR/sra1_push_gcv() per-bar mechanism (see
+   RENG_STY.md's own "STEP5" section for that implementation). */
 static sty_filter_result_t sty_filter_note(const sty_casm_entry_t *casm,
                                             sty_filter_chord_t target,
                                             uint8_t source_note,
@@ -879,7 +913,7 @@ static sty_filter_result_t sty_filter_note(const sty_casm_entry_t *casm,
            +12 once if that dips below this range's own Note Low Limit -
            guards the %12 lookup below against a negative intermediate).
            NTR == 1 (Root Fixed): explicitly no change here, per the
-           step 2b. */
+           user's own step 2b. */
         if (rg->ntr == 0) {
             note = (int)source_note - (int)casm->source_root;
             if (note < (int)rg->note_low_limit) note += 12;
@@ -939,7 +973,7 @@ static sty_filter_result_t sty_filter_note(const sty_casm_entry_t *casm,
 
    A MIDI event is dropped entirely, unless `convert_manual` is set (the
    caller decides this - see its own comment: CONVERT_MANUAL_CHANNEL_EVENTS
-   only ever gates --sra 1's own calls now, by design
+   only ever gates --sra 1's own calls now, per the user's explicit
    requirement; every native/stage 0 caller passes 1 unconditionally,
    ignoring the macro - see sty_emit_order()'s own call site), when its
    CANONICAL channel - its own
@@ -950,13 +984,15 @@ static sty_filter_result_t sty_filter_note(const sty_casm_entry_t *casm,
    must be kept separate from `remap`, which IS composed) - is one of
    the 8 "manual" channels (0-7). This is NOT the same as checking the
    event's raw source channel directly (an earlier version of this
-   function did that: real files commonly have accompaniment content
-   whose SOURCE channel sits in the 0-7 range yet whose CASM remap
-   entry explicitly retargets it to a real accompaniment destination
-   (8-15), so checking the raw source channel there silently drops the
-   bulk of a real instrument's content).  canonical_remap may be NULL
-   (treated as identity - see this function's callers for when that's
-   correct).
+   function did that, and found - via a full corpus CASM scan - that
+   21/22 real files have real accompaniment content whose SOURCE
+   channel sits in the 0-7 range yet CASM's own remap table explicitly
+   retargets to a real accompaniment destination (8-15); checking the
+   raw source channel there would silently drop the bulk of a real
+   instrument's content, which is exactly the bug this fix corrects -
+   see RENG_STY.md's "使用者發現 CONVERT_MANUAL_CHANNEL_EVENTS 誤判來源
+   channel" section). canonical_remap may be NULL (treated as identity -
+   see this function's callers for when that's correct).
 
    drop_sub_rhythm, if non-zero, additionally drops an event whose
    CANONICAL channel is 8 (Sub Rhythm) regardless of
@@ -975,7 +1011,8 @@ static sty_filter_result_t sty_filter_note(const sty_casm_entry_t *casm,
 
    note_open/close_at_end implement the same "no stuck notes, no
    overflow past this call's own range" guarantee stl.c's
-   emit_one_segment()/emit_part_bars_sra1_realbar() already have -
+   emit_one_segment()/emit_part_bars_sra1_realbar() already have (see
+   RENG_STY.md's "使用者要求:STY比照STL補上Note Off保證" section) -
    adapted to this function's own event-STREAMING shape (stl.c instead
    walks a pre-parsed onset+gate note list, so it can clip/drop by
    simple arithmetic; this function sees raw interleaved On/Off events,
@@ -1134,12 +1171,16 @@ static const sty_section_t STY_ORDER_SRA[STY_SEC_COUNT] = {
 
 /* STY_ORDER_SRA split into the 18-slot "SRA 節奏格式" skeleton's own 6
    groups (IntroA..EndingA / IntroB..EndingB / IntroC-EndingC /
-   IntroD-EndingD / FillInE / Break).  Because sty_to_smf_sra1() repeats
-   .STY's 18 slots to fake the 3-chord shape .STL genuinely has - and by
-   design, matching how .STL's own emit_container_segments_sra1() has
-   always behaved for its own 6 groups (IntroA..EndingA is one group,
-   IntroB..EndingB a second, container 2's
-   IntroC-EndingC/IntroD-EndingD/FillInE/Break four more) -
+   IntroD-EndingD / FillInE / Break - see RENG_STL.md's "SRA 節奏格式"
+   section), used ONLY by sty_to_smf_sra1() (see its own comment for
+   why): unlike STY_ORDER_SRA's own single array (which sty_to_smf_sra()/
+   stage 0 walks once, with only ONE native chord - no repetition
+   question to answer there), --sra 1 triples EVERY one of .STY's 18
+   slots to fake the 3-chord shape .STL genuinely has - and per the
+   user's explicit requirement (matching how .STL's own
+   emit_container_segments_sra1() has always behaved for its own 6
+   groups - IntroA..EndingA is one group, IntroB..EndingB a second,
+   container 2's IntroC-EndingC/IntroD-EndingD/FillInE/Break four more),
    each GROUP's own chord triple must complete before the next group
    starts - never "walk all 18 slots once per chord, chord outermost of
    everything" (which is what a single sty_emit_order_filled() call over
@@ -1232,7 +1273,10 @@ static smf_t *sty_build_header(const sty_file_t *sty, smf_status_t *out_status,
     *meta_prev_tick = 0;
     /* The Setup block isn't one of the 18 style parts, so it has no
        per-part channel_remap entry of its own - but CASM's remap rule
-       is consistent across every style part within a file. */
+       is confirmed consistent across every style part in a file (0/22
+       exceptions - see RENG_STY.md), so channel_remap[0] (Intro A) is
+       as good a canonical reference as any other index for classifying
+       the Setup block's own events. */
     /* final_remap is only ever non-NULL for sty_to_smf_sra1()'s own call
        (see this function's own doc comment) - reused here to scope
        CONVERT_SUB_RHYTHM_EVENTS to --sra 1 only, same as every other
@@ -1257,9 +1301,9 @@ static smf_t *sty_build_header(const sty_file_t *sty, smf_status_t *out_status,
            initialisation misses it entirely and instead appears on a
            channel that carries nothing - which the SRA engine then
            rejects outright, since 2 is not one of its accompaniment
-           channels (it is MBASS).  This is common: a file may map
-           source 2 -> Chord 1 and source 4 -> Pad.
-           channel_remap[0] is used for the same reason the drop
+           channels (it is MBASS).  Observed in 13 of 22 corpus files:
+           EPBallad.T108.prs maps source 2 -> Chord 1 and source 4 ->
+           Pad.  channel_remap[0] is used for the same reason the drop
            test below uses it - CASM's remap rule is per style part in
            principle but one rule per file in practice, see this
            function's own callers. */
@@ -1282,11 +1326,11 @@ static smf_t *sty_build_header(const sty_file_t *sty, smf_status_t *out_status,
        caller except sty_to_smf_sra1() (--sra 1/2), which explicitly
        discards this right after this function returns and replaces it
        with PAD_LEADING_BLANK_BAR's own fixed one-bar lead-in instead -
-       see that macro's own comment for why: nothing of substance lives
-       in [0, setup_end_tick) beyond tick 0 itself, so discarding it
-       there loses no real content. Left as
+       see that macro's own comment for why (corpus-verified: nothing
+       of substance ever lives in [[0, setup_end_tick)] beyond tick 0
+       itself, so discarding it there loses no real content). Left as
        setup_end_tick here (not 0) because no --sra flag/--sra 0 no
-       longer get ANY lead-in padding (by design
+       longer get ANY lead-in padding (per the user's explicit
        requirement), and starting them at 0 instead of setup_end_tick
        would make their first section's real content overlap the same
        tick as the Setup block's own Program Change/Control Change
@@ -1340,7 +1384,7 @@ static smf_status_t sty_emit_order(const sty_file_t *sty, const sty_section_t *o
         /* This function is only ever used by sty_to_smf()/sty_to_smf_sra()
            (native/stage 0) - never --sra 1 - so CONVERT_SUB_RHYTHM_EVENTS
            never applies here regardless of its value, and (per the
-           design) neither does
+           user's explicit requirement) neither does
            CONVERT_MANUAL_CHANNEL_EVENTS - convert_manual is passed as 1
            unconditionally, so a manual-channel event is always kept
            here regardless of that macro's value. */
@@ -1414,13 +1458,13 @@ static smf_t *sty_to_smf_ordered(const sty_file_t *sty, smf_status_t *out_status
     if (!sty || !sty->midi || sty->midi->ntrks == 0) { status = SMF_ERR_ARG; goto done; }
     memset(chans, 0, sizeof(chans));
 
-    /* convert_manual=1: by design requirement,
+    /* convert_manual=1: per the user's explicit requirement,
        CONVERT_MANUAL_CHANNEL_EVENTS only gates --sra 1/2 now - no
        --sra flag/--sra 0 always keep manual-channel events. */
     out = sty_build_header(sty, &status, &meta_track, chans, setup_count, NULL, 1,
                             &current_tick, &meta_prev_tick);
     if (!out) goto done;
-    /* By design, --sra 0 now behaves exactly
+    /* Per the user's explicit requirement, --sra 0 now behaves exactly
        like --sra 1/2 for this pair of steps (discard_setup_length=1,
        passed by sty_to_smf_sra()): step 1 (discarding
        sty_build_header()'s own setup_end_tick starting point) is
@@ -1430,8 +1474,9 @@ static smf_t *sty_to_smf_ordered(const sty_file_t *sty, smf_status_t *out_status
        sty_to_smf_sra1()'s own identical pair of statements, which this
        mirrors exactly. Without step 2, step 1 alone would make this
        section's own replay_setup() call land at the exact same tick
-       (0) as the Setup block's own real content, which sits entirely
-       at tick 0, producing a redundant duplicate.
+       (0) as the Setup block's own real content (corpus-verified to
+       sit entirely at tick 0), producing a redundant duplicate - see
+       RENG_STY.md's own section on this for the full before/after.
        sty_to_smf() (no --sra flag) passes discard_setup_length=0, so it
        alone keeps setup_end_tick as its starting point and never pads,
        unchanged. */
@@ -1457,7 +1502,7 @@ smf_t *sty_to_smf(const sty_file_t *sty, smf_status_t *out_status) {
     return sty_to_smf_ordered(sty, out_status, STY_ORDER_NATIVE, 0);
 }
 
-/* discard_setup_length=1: by design requirement, --sra 0
+/* discard_setup_length=1: per the user's explicit requirement, --sra 0
    unconditionally discards sty_build_header()'s own setup_end_tick
    starting point (step 1), same as --sra 1/2 - but, unlike --sra 1/2,
    never adds PAD_LEADING_BLANK_BAR's own one-bar lead-in on top (step
@@ -1476,9 +1521,10 @@ smf_t *sty_to_smf_sra(const sty_file_t *sty, smf_status_t *out_status) {
    used ONLY by those, never by sty_to_smf()/sty_to_smf_sra(). Indexed by
    the CANONICAL 0-based channel (8=Sub Rhythm .. 15=Phrase 2, see
    sty_channel_default_name()); every other index is identity, since
-   channels 0-7 never carry note content anyway and Sub Rhythm/Rhythm were not asked to move.
+   channels 0-7 never carry note content anyway (see RENG_STL.md's
+   channel-usage findings) and Sub Rhythm/Rhythm were not asked to move.
    User-specified (1-based MIDI channel numbers): Bass=2 (matching
-   stl.c's channel_for_part_sra1() - this was initially specified as
+   stl.c's channel_for_part_sra1() - the user initially only said this
    for .STL, then confirmed wanting the same for .STY once asked),
    Chord 1=5, Chord 2=6, Pad=7, Sub Rhythm=9 (unchanged), Rhythm=10
    (unchanged), Phrase 1=12, Phrase 2=13. Bass's final channel 1 (0-based)
@@ -1790,7 +1836,8 @@ static sra1_bar_cell_t *sra1_compute_bar_cells(const smf_track_t *src, uint32_t 
    parts), except a Main-type section (Main A/B/C/D) is additionally
    looped as a whole to main_lcm ticks instead of just its own span, so
    every Main section in the output ends up the same length - the .STY
-   analogue of .STL stage 1's "MainA/B/C/D expanded to their LCM" rule. .STY has no analogue of .STL stage 1's OTHER rule
+   analogue of .STL stage 1's "MainA/B/C/D expanded to their LCM" rule
+   (see RENG_STL.md). .STY has no analogue of .STL stage 1's OTHER rule
    (per-part blank-measure filling): a .STY section has no per-channel
    declared length separate from its own tick span, so there is nothing
    to fill within a single section - see this library's answer to "那幫
@@ -2166,10 +2213,10 @@ static int sty_sra1_write_metadata(const sty_file_t *sty, smf_track_t *meta_trac
      walkthrough. This does NOT claim .STY files actually have 3
      chord-specific variants the way .STL does (they don't - a style is
      authored once, in one source chord, and harmonized live via CASM;
-     see sty.h) - the three
+     see sty.h and RENG_STL.md's "SRA 節奏格式" section) - the three
      copies are byte-for-byte identical content under three different
      labels, purely so the two formats' --sra output can be compared
-     side by side. By design, this x3
+     side by side. Per the user's explicit requirement, this x3
      repetition is done GROUP BY GROUP (STY_SRA1_GROUPS, one of the
      18-slot skeleton's 6 groups - IntroA..EndingA / IntroB..EndingB /
      IntroC-EndingC / IntroD-EndingD / FillInAB / FillInBA), each
@@ -2184,7 +2231,7 @@ static int sty_sra1_write_metadata(const sty_file_t *sty, smf_track_t *meta_trac
      whole 18-slot walkthrough.
    - within each of those three copies, expands Main A/B/C/D to their
      LCM (each looped as a whole) via sty_emit_order_filled() - the .STY
-     analogue of .STL stage 1's Main-LCM rule. .STY has
+     analogue of .STL stage 1's Main-LCM rule (see RENG_STL.md). .STY has
      no analogue of .STL stage 1's OTHER rule (per-part blank-measure
      filling - a .STY section has no per-channel declared length separate
      from its own tick span, so there's nothing to fill within one), and

@@ -223,6 +223,33 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun setupTempoRepeatButton(button: Button, cmd: Int) {
+        val repeatRunnable = object : Runnable {
+            override fun run() {
+                SraEngine.nativeCommand(cmd)
+                uiHandler.postDelayed(this, 65)
+            }
+        }
+        button.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    SraEngine.nativeCommand(cmd)
+                    uiHandler.removeCallbacks(repeatRunnable)
+                    uiHandler.postDelayed(repeatRunnable, 400)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    uiHandler.removeCallbacks(repeatRunnable)
+                    v.performClick()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun setupButtons() {
         binding.btnLoadStyle.setOnClickListener {
             pickStyleLauncher.launch(arrayOf("*/*"))
@@ -237,8 +264,8 @@ class MainActivity : AppCompatActivity() {
         binding.btnStart.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_START) }
         binding.btnSyncStart.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_SYNC_START) }
         binding.btnFadeout.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_FADEOUT) }
-        binding.btnTempoDown.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TEMPO_DOWN) }
-        binding.btnTempoUp.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_TEMPO_UP) }
+        setupTempoRepeatButton(binding.btnTempoDown, SraEngine.CMD_TEMPO_DOWN)
+        setupTempoRepeatButton(binding.btnTempoUp, SraEngine.CMD_TEMPO_UP)
         binding.btnReset.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_RESET) }
 
         binding.btnIeA.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_INTRO_ENDING_A) }

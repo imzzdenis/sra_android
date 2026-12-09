@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SRACORE_VERSION "1.10"
+#define SRACORE_VERSION "1.11"
 
 /* ------------------------------------------------------------------ */
 /* Sizes / limits                                                        */
@@ -49,9 +49,11 @@
    places that need to agree with it.
 
    MAXBEATS is the largest beats-per-bar value accepted.  Format A's own
-   file format only ever used {2,3,4,6}, but `beat` is used only to
-   subdivide a bar (see fadeout window and sra_set_clock()), so raised
-   to 18 to support odd meters (9/8, 7/8, 5/8, 7/16, 18/4, etc.). */
+   file format only ever used {2,3,4,6}, but that is a convention of
+   that format, not an engine limit - `beat` is used only to subdivide a
+   bar (see sracore_engine.c's fadeout window and sra_set_clock()), and
+   both work for any value.  Raised to 18 so odd meters that really
+   occur in the corpus (9/8, 7/8, 5/8, 7/16, 18/4 ...) can load. */
 #define MAXKIND    3
 #define MAXSESSION 18
 #define MAXBARS    24
@@ -165,8 +167,9 @@ typedef enum {
 
    SRA format B: the output of `stl2mid --sra 2` / `sty2mid --sra 2`.
    It carries an explicit Sequencer-Specific meta event at tick 0,
-   payload ASCII "SRA" + 21 big-endian 16-bit values.  Its signature is
-   far stronger than format A's two-byte marker, so it is tested first. */
+   payload ASCII "SRA" + 21 big-endian 16-bit values - see
+   doc/RENG_STL.md.  Its signature is far stronger than format A's
+   two-byte marker, so it is tested first.                             */
 typedef enum {
     SRA_FMT_UNKNOWN = 0,
     SRA_FMT_A,
@@ -346,6 +349,7 @@ struct SraCore {
     SRABYTE session_bars[MAXSESSION];   /* bars per physical slot (0 = absent) */
     SRABYTE session_map[6];             /* logical session 0..5 -> slot 0..17 */
     int     pending_main_slot;          /* -1 = none, 0..17 = apply at next bar */
+    int     pending_ending_slot;        /* -1 = none, 0..17 = apply at next bar */
     SRABYTE sty_session_init[MAXKIND][MAXSESSION][MAXBARS][16][3];
     SRABYTE sty_session_note[MAXKIND][MAXSESSION][MAXBARS][MAXVOICE / 2][3];
     char    chord_name[12];

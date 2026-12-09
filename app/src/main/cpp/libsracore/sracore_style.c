@@ -275,7 +275,14 @@ int sra_is_sustained(const SraCore *sra, SRABYTE status_or_channel) {
     SRABYTE ch = (SRABYTE)(status_or_channel & 0x0f);
 
     /* Only the six melodic accompaniment channels can ever be
-       sustained tones; ACCBASS, DRUM, and SUBDRUM ignore GCV markers. */
+       sustained tones.  ACCBASS has its own voicing rule (root/bass
+       tracking) and DRUM/SUBDRUM must never be transposed at all, so a
+       GCV marker on those channels is ignored outright - and the
+       converters DO emit one there: stl2mid derives GCV from the
+       source track's ACV count, which a drum or bass track can carry
+       just as well as a string pad.  Corpus check: of the 33 format B
+       styles that have any GCV on at all, GCV lands on ACCBASS in 22
+       of them, on DRUM in 22 and on SUBDRUM in 21. */
     if (ch != ACC1 && ch != ACC2 && ch != ACC3 &&
         ch != ACC4 && ch != ACC5 && ch != ACC6) return 0;
 
@@ -1064,6 +1071,7 @@ static int sra_load_smf_buffer(SraCore *sra, const SRABYTE *data, size_t data_le
 
     sra->a_time = 0;
     sra->pending_main_slot = -1;
+    sra->pending_ending_slot = -1;
     sra_clear_session(sra);
 
     memset(&cur, 0, sizeof(cur));

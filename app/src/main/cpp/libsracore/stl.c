@@ -9,19 +9,26 @@
 
 #define STL_HEADER_SIZE 58u
 #define STL_RECORD_SIZE 6u
-/* Known "this slot is unused" sentinel values. Which one a file uses
-   depends on the export tool that wrote it; a file uses one value
-   consistently and never mixes two. These are NOT exhaustive - see
-   STL_IS_SENTINEL below. */
+/* Multiple distinct "this slot is unused" sentinel values are used
+   depending on which export tool wrote the file: 0x0A00418C in the
+   smaller, older (1998) exports, 0x8C0A6F4C in the larger, newer (2014)
+   exports of the same style content in the original 138-file corpus -
+   plus four more (0xFFFFFFFF, 0x004227C8, 0x0A0074AC, 0x0A005788) found
+   in a second, later-added 70-file corpus ("STL2") from a visibly
+   different export era/tool - verified across both corpora (every file
+   uses exactly one of the six, consistently, for every unused slot; none
+   ever mixes two within itself). */
 #define STL_UNUSED_SENTINEL_1 0x0A00418Cu
 #define STL_UNUSED_SENTINEL_2 0x8C0A6F4Cu
 #define STL_UNUSED_SENTINEL_3 0xFFFFFFFFu
 #define STL_UNUSED_SENTINEL_4 0x004227C8u
 #define STL_UNUSED_SENTINEL_5 0x0A0074ACu
 #define STL_UNUSED_SENTINEL_6 0x0A005788u
-/* Another export tool's choice; readable as ASCII "Pau ", so almost
-   certainly leaked uninitialized buffer content rather than a deliberate
-   constant. */
+/* Found in a third, later-added 45-file corpus ("STL5") from a visibly
+   different export era/tool (Portuguese/Brazilian style names) - every one
+   of the 45 files uses exactly this one value, consistently, for every
+   unused slot; verified to never collide with a legitimate address in any
+   of the other corpora. */
 #define STL_UNUSED_SENTINEL_7 0x50617520u
 #define STL_IS_SENTINEL(v) ((v) == STL_UNUSED_SENTINEL_1 || (v) == STL_UNUSED_SENTINEL_2 || \
                              (v) == STL_UNUSED_SENTINEL_3 || (v) == STL_UNUSED_SENTINEL_4 || \
@@ -29,8 +36,9 @@
                              (v) == STL_UNUSED_SENTINEL_7)
 #define STL_END_MARKER 0x8Fu
 
-/* The b1 (event-type dispatch byte) values - see the file layout
-   comment in stl.h. */
+/* Every b1 (event-type dispatch byte) value found in this project's 138-
+   file corpus - see the file layout comment in stl.h for how each was
+   confirmed. */
 #define STL_B1_PROGRAM_CHANGE 0xE5u
 #define STL_B1_CONTROL_CHANGE 0xE6u
 #define STL_B1_PITCH_BEND     0xEBu
@@ -103,7 +111,7 @@ const char *stl_chord_name(stl_chord_t chord) {
 }
 
 int stl_tempo_bpm(uint16_t tempo_divisor) {
-    if (tempo_divisor == 0) return 120; /* avoid division by zero */
+    if (tempo_divisor == 0) return 120; /* avoid division by zero; not seen in the corpus */
     return (int)((500000u + tempo_divisor / 2u) / tempo_divisor); /* round to nearest */
 }
 
@@ -154,16 +162,19 @@ void stl_free(stl_file_t *stl) {
 
 /* Whether to also accept "EV"-magic containers (see has_known_magic()'s
    own comment) alongside the standard "G8" ones. Off by default - per the
-   design, this keeps the
+   user's explicit instruction, this keeps the (already-verified-working)
    ability to read them in the code, without actually reading them unless
    someone deliberately flips this on. */
 #define STL_ACCEPT_NON_G8_MAGIC 1
 
 /* The 2-byte magic at a container's own start (primary or second - see
-   stl.h). Two values are known, "G8" and "EV", internally identical in
-   every respect: header layout, the three tables, and
-   sentinel-vs-special-record behaviour. "EV" is gated by
-   STL_ACCEPT_NON_G8_MAGIC above. */
+   stl.h). "G8" is every corpus through STL5. A later-added corpus
+   ("STL8", Turkish/Balkan/Middle-Eastern folk-rhythm style names, e.g.
+   "ZEBEKIK2"/"TSIFTETE"/"HALAY___") turned up a second, previously unseen
+   value, "EV" - internally identical in every way checked (header layout,
+   address/declared-length/length tables, sentinel-vs-special-record
+   behavior all consistent with "G8" files) - gated by
+   STL_ACCEPT_NON_G8_MAGIC above, see that define's own comment. */
 static int has_known_magic(const uint8_t *buf) {
     if (buf[0] == 'G' && buf[1] == '8') return 1;
     if (STL_ACCEPT_NON_G8_MAGIC && buf[0] == 'E' && buf[1] == 'V') return 1;
@@ -253,11 +264,11 @@ static int push_abs_note(abs_note_t **list, uint32_t *count, uint32_t *cap,
 /* A Control Change's controller number and a Program Change's program
    number both go out as a MIDI data byte, so bit 7 must be clear.  The
    record decoder clamps the CC *value* (r[5]) but hands r[4] through
-   untouched, and some files do carry records whose r[4] has bit 7 set.
-   The values seen there read as MIDI *status* bytes (0xBC = Control
-   Change ch 12, 0xC3 = Program Change ch 3, 0xE5 = Pitch Bend ch 5 and
-   so on), i.e. these records are almost certainly not the kind the b1
-   dispatch took them for.
+   untouched, and 5 of the corpus's 425 .STL files do carry records
+   whose r[4] has bit 7 set - observed values 80 8F BC C2 C3 E1 E5 FF,
+   which read as MIDI *status* bytes (BC = Control Change ch 12, C3 =
+   Program Change ch 3, E5 = Pitch Bend ch 5 ...), i.e. these records
+   are almost certainly not the kind the b1 dispatch took them for.
    Emitting them as a Control Change with a nonsense controller number
    would be wrong whatever they are, and masking bit 7 off would invent
    a controller change that is not in the file, so they are dropped
@@ -344,8 +355,11 @@ static stl_status_t parse_track(const uint8_t *buf, size_t len,
            only AFTERWARDS does its own delta advance the clock for
            whatever comes next - including a 0x80 filler chain, which
            carries no payload of its own but still advances abs_tick the
-           same way. Getting this ordering backwards desyncs every
-           event after the first gap of 255+ ticks - see stl.h. */
+           same way. Ground-truth-verified via a controlled StlConv.exe
+           round-trip experiment (STL4/dtst.stl): getting this ordering
+           backwards (the previous behavior) reproduced the exact,
+           previously-unexplained corpus-wide "+20/+25/+185 overshoot"
+           artifact - see stl.h and RENG_STL.md. */
         if (is_special_record(r)) {
             uint8_t b1 = r[1];
             int ok = 1;
@@ -366,7 +380,7 @@ static stl_status_t parse_track(const uint8_t *buf, size_t len,
             } else if (b1 == STL_B1_NRPN || b1 == STL_B1_NOOP_1) {
                 /* recognized but not converted to any output event - see stl.h */
             } else {
-                /* Not an observed b1 value: fall back to the
+                /* Not seen in this project's corpus: fall back to the
                    pre-exhaustive-cataloging heuristic rather than error. */
                 if (r[3] == 3) {
                     ok = !push_ctrl_event(out, abs_tick, STL_CTRL_PROGRAM_CHANGE, r[4], 0);
@@ -416,7 +430,7 @@ static stl_status_t parse_track(const uint8_t *buf, size_t len,
     }
 
     /* Flush any notes still open at the end of the track (an unterminated
-       continuation chain - unusual, but handled safely). */
+       continuation chain - not seen in the corpus, but handled safely). */
     for (i = 0; i < 128; i++) {
         if (pending[i].active) {
             if (push_abs_note(&merged, &merged_count, &merged_cap, &pending[i], (uint8_t)i)) {
@@ -481,11 +495,14 @@ static stl_status_t parse_container_slots(const uint8_t *buf, size_t len,
            special record (out of bounds entirely, or in-bounds but
            pointing at filler/garbage bytes) is treated the same way: this
            slot has nothing usable, skip it, rather than failing the whole
-           file. Export tools write many different, non-constant junk
-           address values for an unused slot, so no whitelist of known
-           values can be relied on. A file holding a genuinely corrupt
-           slot therefore loads with that one slot skipped, rather than
-           failing outright. */
+           file - per the user's explicit decision (see RENG_STL.md) after
+           a new, later-added corpus ("STL8") turned up using many
+           different, non-constant junk address values instead of a small
+           reused set. This also changes this library's own previously
+           deliberate "4 known-corrupted STL5 files fail outright" behavior
+           (see stl.h) to "skip just the corrupted slot(s), load the rest
+           of the file" - a knowing, accepted side effect of the same fix,
+           not a separate decision. */
         if (STL_IS_SENTINEL(addr) ||
             (size_t)addr + STL_RECORD_SIZE > len || !is_special_record(buf + addr)) {
             slot->track_index = -1;
@@ -583,8 +600,8 @@ stl_file_t *stl_load_memory(const uint8_t *buf, size_t len, stl_status_t *out_st
        one's last referenced byte - see stl.h. A mismatch here (wrong
        magic, or the tables/tracks inside don't parse cleanly) is NOT a
        load error: it just means this file has no second container, since
-       this check's whole premise is less certain than the primary
-       format's. */
+       this check's whole premise (a StlConv3-specific, not yet fully
+       understood convention) is less certain than the primary format. */
     {
         uint32_t second_base = container_coverage_end(stl->tracks, stl->track_count);
         size_t second_len = (second_base <= len) ? (len - second_base) : 0;
@@ -656,10 +673,11 @@ stl_file_t *stl_load_file(const char *path, stl_status_t *out_status) {
 /* One "bar" for timeline placement is a fixed 480-tick unit (4 beats at
    STL_PPQN), matching the declared-length table's own unit - see the
    offset-1594 file layout comment in stl.h. This is NOT the file's own
-   real musical bar length when its time signature isn't 4/4-equivalent -
-   it's a format-level constant, and it is what the declared-length
-   table and the segment-boundary maths use regardless of the file's own
-   time signature, so every place that
+   real musical bar length when its time signature isn't 4/4-equivalent
+   (see RENG_STL.md's "JAZWLTZ1 G1000.STL" 3/4-pad section) - it's a
+   format-level constant, verified (on a 2/4-style ground-truth check)
+   to be what the declared-length table/segment-boundary math actually
+   uses regardless of the file's own time signature, so every place that
    reconstructs the FILE's OWN content (declared_bars decoding, segment
    lengths, bar-by-bar fills) must keep using this fixed constant, never
    stl_real_bar_ticks() below. */
@@ -671,11 +689,11 @@ stl_file_t *stl_load_file(const char *path, stl_status_t *out_status) {
    instead of sty_file_t's variable-length one. Used ONLY by
    PAD_LEADING_BLANK_BAR's own lead-in amount (see that macro's own
    comment) - unlike STL_BAR_TICKS above, this feature is a NEW,
-   added one-bar silence lead-in, not a reconstruction of anything
+   user-added one-bar silence lead-in, not a reconstruction of anything
    the original file format itself stores, so "one bar" here means one
    real musical measure a listener would count (360 ticks for 3/4 or
-   6/8, not STL_BAR_TICKS' fixed 480) - by design
-   correction: using the fixed 480-tick unit here was
+   6/8, not STL_BAR_TICKS' fixed 480) - per the user's explicit
+   correction (see RENG_STL.md): using the fixed 480-tick unit here was
    an oversight that gave a 1.33-bar-long lead-in for a 3/4 file instead
    of a clean one-bar count-in. */
 static uint32_t stl_real_bar_ticks(const stl_file_t *stl) {
@@ -686,17 +704,23 @@ static uint32_t stl_real_bar_ticks(const stl_file_t *stl) {
     return bar > 0 ? bar : STL_BAR_TICKS;
 }
 
-/* Tolerance for SRA0_SEGMENT_LENGTH_FROM_REAL_CONTENT/
+/* User-mandated tolerance for SRA0_SEGMENT_LENGTH_FROM_REAL_CONTENT/
    SRA1_SEGMENT_LENGTH_FROM_REAL_CONTENT's own "round a segment's real
    content end up to the next whole real bar" computation (see
    real_bars_from_content_end() below): a segment whose real content
    overruns its own current bar by FEWER than this many ticks is treated
-   as fitting within that bar (not rounded up to an extra one). A part
-   whose content ends a couple of ticks past a bar line - a note's gate
-   recorded slightly long, say - would otherwise gain a whole spurious
-   bar of near-total silence. 10 ticks (at 120 PPQN, under 1/12 of a
+   as fitting within that bar (not rounded up to an extra one) - e.g.
+   GongTing.STL's Fill->Original (Basic, Major): Ac6's own real content
+   ends at tick 482, just 2 ticks past the 480-tick bar its declared
+   length (always exactly 1 bar for any Fill - a corpus-wide format
+   rule) would otherwise suggest - a 2-tick overrun is far too small to
+   be a deliberately-authored extra bar (more likely a note's gate
+   recorded a couple of ticks long), so without this tolerance the
+   output would gain a whole spurious bar of near-total silence to cover
+   2 ticks of real content. 10 ticks (at 120 PPQN, under 1/12 of a
    quarter note) is small enough to still catch any genuine multi-beat
-   overrun. */
+   overrun (see RENG_STL.md's own section for the corpus check this
+   value was picked against). */
 #define SRA_REAL_BAR_ROUNDUP_THRESHOLD_TICKS 10u
 
 /* Converts a segment's real content end tick (see compute_segment_real_end())
@@ -720,7 +744,7 @@ static uint32_t real_bars_from_content_end(uint32_t content_end, uint32_t real_b
     return whole_bars > 0 ? whole_bars : 1;
 }
 
-/* EXPERIMENTAL switch -
+/* User-mandated, EXPERIMENTAL switch (see RENG_STL.md's "改變算法" section) -
    no --sra flag/--sra 0 ONLY (emit_container_segments(), which no --sra
    flag/stl_to_smf() and --sra 0/stl_to_smf_sra() share): whether a
    segment's own length (how far *current_tick advances before the next
@@ -728,17 +752,18 @@ static uint32_t real_bars_from_content_end(uint32_t content_end, uint32_t real_b
    ctrl-event content actually ends, rounded UP to the next whole real
    bar (stl_real_bar_ticks(), not STL_BAR_TICKS) - when 1 - instead of
    from compute_segment_bars()'s existing declared_bars-based value -
-   when 0, the original/unmodified behavior. This exists
-   specifically to eliminate the "extra beats after FillIn/Ending" drift
-   seen in some styles, WITHOUT touching compute_segment_bars() itself (still used,
+   when 0, the original/unmodified behavior. The user requested this
+   specifically to eliminate JAZWLTZ1 G1000.STL-style "extra beats after
+   FillIn/Ending" drift (see RENG_STL.md's "FillIn/Ending 多出空拍"
+   sections) WITHOUT touching compute_segment_bars() itself (still used,
    unchanged, by --sra 1's emit_container_segments_sra1()/
    stl_sra1_check()/stl_sra1_write_metadata() - this switch's own scope
-   is deliberately narrower by design request to observe
+   is deliberately narrower per the user's explicit request to observe
    the --sra 0 result first before deciding whether to extend it to
    --sra 1 too). Defaults to 1 (use the new real-content-based length). */
 #define SRA0_SEGMENT_LENGTH_FROM_REAL_CONTENT 1
 
-/* EXPERIMENTAL switch extending
+/* User-mandated, EXPERIMENTAL switch extending
    SRA0_SEGMENT_LENGTH_FROM_REAL_CONTENT's same idea to --sra 1/2 - see
    that macro's own comment for the shared rationale (real content end,
    rounded UP to a whole real bar, instead of declared_bars). Scoped to
@@ -746,7 +771,7 @@ static uint32_t real_bars_from_content_end(uint32_t content_end, uint32_t real_b
    Main segments (Original/Variation) keep their existing
    declared_bars-based main_lcm folding/note-repeat mechanism completely
    unchanged (a separate, deliberate, already-established feature this
-   switch does not touch). By design, when 1
+   switch does not touch). Per the user's explicit requirement, when 1
    this ALSO changes the "每小節開頭補值" fill mechanism's own bar grid
    for these non-Main segments from STL_BAR_TICKS to the real bar unit
    (see emit_part_bars_sra1_realbar()), so fills land on real downbeats
@@ -785,7 +810,8 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
 }
 
 /* SRA stage 1's "每小節開頭補值" switches - conceptually shared with
-   sty.c's identically-named/valued copy of these same three macros: every bar of
+   sty.c's identically-named/valued copy of these same three macros (see
+   RENG_STL.md/RENG_STY.md's "每小節開頭補值" section): every bar of
    --sra 1 output gets a Bank Select(CC#0/CC#32)+Program Change refresh
    reflecting that part's currently-tracked patch state (if
    SRA1_REFRESH_PATCH_PER_BAR), an unconditional Pitch Bend-center reset
@@ -801,7 +827,8 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
 #define SRA1_RESET_PITCH_BEND_PER_BAR 1
 #define SRA1_RESET_MODULATION_PER_BAR 1
 
-/* Switches, STL/STY common names/values: every bar of --sra 1
+/* User-mandated switches (see RENG_STL.md/RENG_STY.md's "是否填補
+   CC7/CC10" section), STL/STY common names/values: every bar of --sra 1
    output also gets a Control Change #7 (Volume) refresh (if
    SRA1_REFRESH_VOLUME_PER_BAR) and/or a Control Change #10 (Pan) refresh
    (if SRA1_REFRESH_PAN_PER_BAR), reflecting that part's currently-
@@ -818,15 +845,16 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
 #define SRA1_REFRESH_VOLUME_PER_BAR 1
 #define SRA1_REFRESH_PAN_PER_BAR    1
 
-/* Switch, STL/STY common name/value: same "每小節開頭補值" shape as
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md's "是否填補 CC11"
+   section), STL/STY common name/value: same "每小節開頭補值" shape as
    SRA1_REFRESH_VOLUME_PER_BAR/SRA1_REFRESH_PAN_PER_BAR above, this time
    for Control Change #11 (Expression) - a part that has never had a real
    CC11 event at all starts from the General MIDI-standard default 127
    (Expression's default is "fully open", unlike Volume/Pan's 100/64 -
    Expression is meant as a SECONDARY, performance-time volume multiplier
    on top of Channel Volume, so its neutral/do-nothing state is "wide
-   open", not "half"). Unlike CC7/CC10, which are overwhelmingly
-   static, CC11 is commonly used for continuous
+   open", not "half"). Unlike CC7/CC10 (corpus-verified overwhelmingly
+   static, see RENG_STL.md), CC11 is commonly used for continuous
    swells/ramps - but that doesn't make this fill unsafe: it only ever
    inserts a value at a bar head that has NO real CC11 event of its own,
    never overwrites or removes a real one, so an in-progress ramp's own
@@ -836,12 +864,13 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    Defaults to 1 (always fill). */
 #define SRA1_REFRESH_EXPRESSION_PER_BAR 1
 
-/* Switch, STL/STY common
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), STL/STY common
    name/value: whether every bar of --sra 1 output also gets a "GCV"
    (General Chord Voicing) marker - a Control Change on that bar's own
    output channel, controller MIDI_CC_SRA_GCV, value 0 = off / 127 = on
-   (see sra1_push_gcv() for why it has to carry a channel)
-   - unconditional,
+   (it was a Sequencer-Specific FF 7F meta event with payload ASCII
+   "GCV" + a state byte until 2026-11-25; see sra1_push_gcv() for why it
+   had to carry a channel) - unconditional,
    every bar, every part/channel that has content in that segment, never
    skipped (unlike SRA1_REFRESH_PATCH_PER_BAR etc. above, which skip a
    bar already covered by a real event - a source file has no GCV of its
@@ -852,8 +881,9 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    MIDI_CC_SRA_GCV moved off 102 (see its own comment).
    Defaults to 1 (always include). For .STL, the state is this part's
    own `acv_count > 0` (see emit_part_bars_sra1()) - constant for a given
-   track's whole span (ACV never changes mid-track).  .STY has no
-   native ACV-equivalent concept at all, so
+   track's whole span (ACV never changes mid-track - see RENG_STL.md's
+   "ACV 是不是用來標示 PAD 性質"/"ACV 屬於區段屬性" sections for the full
+   empirical case). .STY has no native ACV-equivalent concept at all, so
    it derives its own state from CASM's Retrigger Rule instead: on when
    the output channel's CASM entry has RTR == 01H ("Pitch shift") or 02H
    ("Pitch shift to root"), off otherwise - this replaced an earlier
@@ -861,7 +891,7 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    See sty.c's own copy of this macro for the full reasoning. */
 #define SRA1_INCLUDE_GCV_PER_BAR 1
 
-/* Switch, conceptually
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), conceptually
    shared with sty.c's identically-named copy of this same macro: there,
    it decides whether a "manual channel" (source MIDI channel 0-7 - the
    8 channels a GM-style instrument reserves for the performer's own
@@ -875,7 +905,7 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    project's existing convention for the shared SRA1_* switches above. */
 #define CONVERT_MANUAL_CHANNEL_EVENTS 0
 
-/* Switch, STL/STY common
+/* User-mandated switch (see RENG_STL.md/RENG_STY.md), STL/STY common
    name/value: whether the output .mid gets one whole blank bar of
    silence prepended at the very start, with every segment/marker/note/
    Program Change/Control Change - everything emit_container_segments_sra1()
@@ -884,13 +914,18 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    macro's own scope applies at all). Deliberately NOT the same kind of
    thing as SRA1_REFRESH_PATCH_PER_BAR/CONVERT_MANUAL_CHANNEL_EVENTS
    above (this one is unconditional - it is NOT an attempt to detect or
-   "fix" a pickup/anacrusis bar).
+   "fix" a pickup/anacrusis bar; see RENG_STL.md's "使用者要求:實作
+   「填補弱起小節」機制" section for why that idea was deliberately
+   NOT implemented - this is simply an unconditional one-bar lead-in,
+   independent of whatever the source file's own content looks like).
 
-   By design, this is --sra 1/2 ONLY
+   Per the user's explicit, later requirement, this is --sra 1/2 ONLY
    (stl_to_smf_sra1()/sty_to_smf_sra1()) - stl_to_smf()/stl_to_smf_sra()
    (no --sra flag, --sra 0, sharing stl_to_smf_impl()) and
    sty_to_smf()/sty_to_smf_sra() (no --sra flag, --sra 0, sharing
-   sty_to_smf_ordered()) never pad, regardless of this macro's value. By design (from when this was still
+   sty_to_smf_ordered()) never pad, regardless of this macro's value -
+   see RENG_STL.md's "define 作用範圍" table for the full per-stage
+   matrix. Per the user's explicit choice (from when this was still
    universal), Tempo/Time Signature (and, in .STL's case, the
    track-name meta - see stl_build_header()) stay at tick 0 so the
    padded bar still plays at the correct tempo/time signature; only the
@@ -917,9 +952,14 @@ static uint8_t channel_for_part_sra1(stl_part_t part) {
    a future SRA-private flag can take the next number without a re-think.
    Value is a switch, written 0 = off / 127 = on, to be read back with
    the usual >= 64 threshold.
-   110 rather than 102: some source files carry controller 102 of their
-   own, which would be indistinguishable from the per-bar GCV marker on
-   the wire.
+   The number was 102 until 2026-11-27, when a corpus-wide bar-alignment
+   audit found 3 of the 331 convertible .STL files whose OWN source data
+   already uses controller 102 (see REFACTOR.md's "每小節初始化是否落在
+   第一拍" section): the per-bar GCV marker and real source data were
+   indistinguishable on the wire. A full controller census over every
+   converted file showed CC 103-119 completely unused across the whole
+   corpus, so 110 was picked - far enough from 102 to leave the whole
+   103-109 range clear of the known collision as well.
    NOT shared with sty.c's identical define, by design - each converter
    keeps its own copy, like the MIDI_CC_* defines above. */
 #define MIDI_CC_SRA_GCV         110u
@@ -967,15 +1007,18 @@ static uint32_t track_bars(const stl_track_t *t) {
    repeat grid now steps in (emit_part_bars_sra1() - see its own
    comment for why STL_BAR_TICKS was never the right unit for this).
 
-   4/4-equivalent files (real_bar_ticks == STL_BAR_TICKS, the common
-   case) defer to track_bars() - i.e. trust declared_bars exactly as
-   every OTHER segment type already does - instead of deriving from real
-   content. Deriving from real content unconditionally makes all-4/4
-   files fail stl_sra1_check()'s divisibility rule, because a part's
-   real content routinely tapers off a little before its own
-   declared_bars allotment ends - normal, since content fits within the
-   declared length rather than filling it exactly - and two parts that
-   both honestly declared the SAME bar count can easily measure as
+   4/4-equivalent files (real_bar_ticks == STL_BAR_TICKS, the vast
+   majority of the corpus) defer to track_bars() - i.e. trust
+   declared_bars exactly as every OTHER segment type already does -
+   instead of deriving from real content: corpus-wide regression testing
+   caught this the hard way (see RENG_STL.md) - deriving from real
+   content unconditionally made ~20 previously-fine, all-4/4 STL/STL2
+   files newly fail stl_sra1_check()'s divisibility rule, because a
+   part's real content routinely tapers off a little before its own
+   declared_bars allotment ends (completely normal - see stl.h's "fits
+   within declared length 99.79% of the time", not "fills it exactly"),
+   and two parts that both honestly declared the SAME bar count (so the
+   old, declared-based check passed trivially) can easily measure as
    two DIFFERENT real-content bar counts that don't divide evenly. That
    regression has nothing to do with the 480-vs-real-bar unit mismatch
    this function exists to fix in the first place - for 4/4-equivalent
@@ -1004,7 +1047,8 @@ static uint32_t track_real_bars(const stl_track_t *t, uint32_t real_bar_ticks) {
    a tick, and a lingering note-off from one segment can't clip a note-on
    that starts a new one at the exact same tick.
 
-   This is also what enforces the rule: Bank Select (CC#0/CC#32) + Program Change must
+   This is also what enforces the user-mandated rule (see RENG_STL.md's
+   "重要規則" section): Bank Select (CC#0/CC#32) + Program Change must
    never land after a same-tick Note On in the output. Any future change
    to how events get pushed into part_ev[] must keep going through this
    same tiebreak/qsort path - don't bypass it with something that writes
@@ -1013,9 +1057,9 @@ static uint32_t track_real_bars(const stl_track_t *t, uint32_t real_bar_ticks) {
    smf_track_add_midi().  There used to be a parallel meta-event shape
    (is_meta/meta_type/meta_data/meta_len, written via
    smf_track_add_meta()); GCV was its only user and became a Control
-   Change, so the whole meta path was removed.  The meta events this
-   converter still emits - track name, markers, tempo, time signature -
-   are added to the track directly, not through here. */
+   Change on 2026-11-25, so the whole meta path was removed.  The meta
+   events this converter still emits - track name, markers, tempo, time
+   signature - are added to the track directly, not through here. */
 typedef struct {
     uint32_t tick;
     int tiebreak;
@@ -1056,13 +1100,15 @@ static int part_events_push(part_events_t *pe, uint32_t tick, int tiebreak,
    in any part, placed back to back in this fixed order. This is the
    order Roland's own "Style Converter" tool documents as how the source
    SMF material is authored/stored - "INTRO, ORIGINAL, FILL IN to
-   VARIATION, VARIATION, FILL IN to ORIGINAL, ENDING" - NOT the
-   arrangement_code numeric order (0,1,2,4,5,7), which has the two Fill
+   VARIATION, VARIATION, FILL IN to ORIGINAL, ENDING" (Style Converter
+   Manual, 2-1) - NOT the arrangement_code numeric order (0,1,2,4,5,7)
+   this library used before finding that manual, which had the two Fill
    sections swapped. Arrangement codes 3 and 6 (Variation2 / Fill->
-   Variation2 - see stl.h) are omitted: where they carry data at all it
-   is an exact duplicate of Variation / Fill->Variation respectively, so
+   Variation2 - see stl.h) are omitted: every occurrence found in this
+   project's corpus (in files with a single container) is an exact
+   duplicate of Variation / Fill->Variation respectively (see stl.h), so
    including them would only repeat content already played - not that
-   they are reliably empty. */
+   they are reliably empty (they are not, in 135 of 249 files). */
 static const stl_arrangement_t STL_ARRANGEMENT_ORDER[] = {
     STL_ARR_INTRO, STL_ARR_ORIGINAL, STL_ARR_FILL_TO_VAR,
     STL_ARR_VARIATION, STL_ARR_FILL_TO_ORIG, STL_ARR_ENDING
@@ -1091,7 +1137,7 @@ static const stl_chord_t STL_CHORD_ORDER[] = {
    replay_setup() rationale) - empty string for the primary container,
    non-empty (e.g. " [2]") for a second one, so the two are visually
    distinguishable in any sequencer without this library claiming a
-   specific variation number it cannot determine (see stl.h). */
+   specific StlConv3 VARIATION number it cannot verify (see stl.h). */
 /* The bar count a given (arrangement, advanced, chord) segment occupies -
    the longest declared_bars among the parts that have any data for it
    (see track_bars) - and whether any part has data for it at all. Shared
@@ -1150,8 +1196,8 @@ static uint32_t compute_segment_real_end(const stl_slot_t *slots, const stl_trac
    non-Main segments out at their own real content length instead - two
    chords can declare the same bars and still end at different ticks.
    Taking the max makes the three copies the same size by construction
-   and truncates nobody: using Major's own length would cut any chord
-   whose content runs longer.
+   and truncates nobody (using Major's own length, as a first fix did,
+   cuts any chord whose content runs longer - 2 corpus files).
    stl_sra1_slot_bars() reports this same value to the SRA metadata, so
    the two must always be computed by this one function. */
 static uint32_t segment_real_bars_max_chord(const stl_slot_t *slots,
@@ -1266,7 +1312,7 @@ static smf_status_t emit_one_segment(const stl_slot_t *slots, const stl_track_t 
                would carry its Off past the boundary gets its Off clipped
                to the boundary instead, so every segment's notes are
                always fully off before the next segment's own content
-               begins. */
+               begins (see RENG_STL.md's note on this). */
             if (onset >= seg_end) continue;
             off_tick = onset + n->gate;
             if (off_tick > seg_end) off_tick = seg_end;
@@ -1292,7 +1338,7 @@ static smf_status_t emit_one_segment(const stl_slot_t *slots, const stl_track_t 
    0 (always used for container 1, and for container 2 when this is
    stl_to_smf()'s own plain native call) walks STL_ARRANGEMENT_ORDER
    unchanged; 1 (container 2, --sra 0/stl_to_smf_sra() only - per the
-   design that --sra 0 already reflect the 18-slot
+   user's explicit requirement that --sra 0 already reflect the 18-slot
    "SRA 節奏格式" skeleton's own IntroC->EndingC->IntroD->EndingD->
    FillInE->Break grouping, not just --sra 1) uses that same grouped
    order instead. stl_to_smf() (no --sra flag) deliberately keeps
@@ -1427,10 +1473,12 @@ static smf_status_t stl_finish_tracks(smf_t *smf, part_events_t part_ev[STL_NUM_
                last_tick was advanced to the dropped event's own tick
                regardless.  Every later event in that one track then
                landed `delta` ticks EARLY, permanently - a silent,
-               cumulative timing corruption affecting just the one part:
-               that one channel's per-bar fills end up off the bar grid
-               while every other channel stays aligned.  Skipping the
-               advance keeps the next
+               cumulative timing corruption affecting just the one part,
+               which is exactly how 3 corpus files ended up with one
+               channel whose per-bar fills sat 60/322/2 ticks off the
+               bar grid while every other channel stayed aligned (see
+               REFACTOR.md's "區段內容外溢" / bar-alignment sections for
+               the full diagnosis).  Skipping the advance keeps the next
                event's delta measured from the last byte actually in the
                stream, so a dropped event costs its own content and
                nothing else. */
@@ -1457,7 +1505,9 @@ static uint32_t stl_lcm_u32(uint32_t a, uint32_t b) {
 
 /* The four "Main" slots in SRA letter terms: MainA/B (container one,
    Basic, Original/Variation), MainC/D (container one, Advanced,
-   Original/Variation) - Main-type content never appears in container two, so this table only ever looks at the primary
+   Original/Variation) - Main-type content never appears in container two
+   (see stl.h/RENG_STL.md - verified empty across all 51 real dual-
+   container files), so this table only ever looks at the primary
    container. */
 static const struct { stl_arrangement_t arr; int advanced; } STL_SRA_MAIN_SLOTS[4] = {
     { STL_ARR_ORIGINAL,  0 }, /* MainA */
@@ -1466,12 +1516,16 @@ static const struct { stl_arrangement_t arr; int advanced; } STL_SRA_MAIN_SLOTS[
     { STL_ARR_VARIATION, 1 }  /* MainD */
 };
 
-/* SRA stage 1's preconditions and
+/* SRA stage 1's preconditions (see RENG_STL.md's "Fill 超過 1 小節 +
+   Main 最小公倍數 >16 + Main 空白非倍數" union/intersection table, plus
+   the IntroA/B/C/D-EndingA/B/C/D chord-consistency rule added later) and
    the one extra number its emitter needs: main_lcm, the GLOBAL LCM of
    every MainA/B/C/D value actually present across ALL THREE chords (12
    values, not 4) - so every Main segment in the output ends up the same
-   length regardless of which chord it belongs to, by design
-   explicit choice. Returns 0 (and leaves *out_main_lcm unspecified) if any
+   length regardless of which chord it belongs to, per the user's
+   explicit choice (see RENG_STL.md's "使用者更正" section: stage 1 keeps
+   the full x3-chord loop stage 0 does, it never collapsed to Major
+   only). Returns 0 (and leaves *out_main_lcm unspecified) if any
    precondition fails, checked across all three chords - the caller must
    reject the whole file rather than guess at a fill. */
 static int stl_sra1_check(const stl_file_t *stl, uint32_t *out_main_lcm) {
@@ -1484,11 +1538,15 @@ static int stl_sra1_check(const stl_file_t *stl, uint32_t *out_main_lcm) {
         stl_chord_t chord = STL_CHORD_ORDER[ci];
 
         /* 1. every Fill-type segment, in both containers, must be <=1
-           REAL bar - by design, checked via
+           REAL bar - per the user's explicit requirement, checked via
            real_bars_from_content_end() (the same real-content-based,
            10-tick-tolerant computation emit_one_segment_sra1()/
-           stl_sra1_slot_bars() actually use for this exact slot).
-           compute_segment_bars()'s own `any` output
+           stl_sra1_slot_bars() actually use for this exact slot - see
+           RENG_STL.md's own section for the corpus-verified trade-off:
+           6 of this project's 181 previously-accepted files are now
+           rejected here instead, because at least one of their Fill
+           segments' own real content genuinely needs more than 1 real
+           bar once rounded). compute_segment_bars()'s own `any` output
            (declared_bars-based presence, unchanged) still decides
            whether this slot has content at all - only the ">1 bar"
            test itself moved to the real-content computation. */
@@ -1516,30 +1574,37 @@ static int stl_sra1_check(const stl_file_t *stl, uint32_t *out_main_lcm) {
         /* 2. MainA/B/C/D for this chord: fold into the global LCM. For a
            genuinely non-4/4 file, this slot's own bars is a REAL bar
            count (real_bars_from_content_end() of its own real note/ctrl
-           content) - by design that Main's
+           content) - per the user's explicit requirement that Main's
            repeat grid itself step in real bars, so every repetition
            boundary lands on a real downbeat instead of drifting through
-           STL_BAR_TICKS's fixed-480 grid - in a 3/4 file, a per-bar CC
-           refresh meant for beat 1 otherwise lands on beat 2 or 3. For a
-           4/4-equivalent file (real_bar_ticks == STL_BAR_TICKS, the
-           common case), this instead stays the ORIGINAL
+           STL_BAR_TICKS's fixed-480 grid (ground-truth case: STL8's
+           "@C_WALTZ.STL", 3/4 time - a per-bar CC refresh meant for beat
+           1 was landing on beat 2/3 before this; see RENG_STL.md). For a
+           4/4-equivalent file (real_bar_ticks == STL_BAR_TICKS, the vast
+           majority of the corpus), this instead stays the ORIGINAL
            declared-bars-based `bars` value - see track_real_bars()'s own
-           comment for why unconditionally switching to real content is
-           wrong there.
+           comment for why unconditionally switching to real content
+           regressed ~20 previously-fine, all-4/4 files in corpus-wide
+           testing (nothing to do with the 480-vs-real-bar mismatch this
+           whole mechanism exists to fix, which 4/4 files never have).
 
            This no longer rejects a file whose contributing parts' own
            bar counts don't evenly divide this slot's own bars (an
-           earlier version of this check did) - by design
+           earlier version of this check did) - per the user's explicit
            request: emit_part_bars_sra1() now floor-divides instead
            (reps = target_bars/part_bars, rounded down) and pads
            whatever's left with per-bar CC/PC fills only (no note
            repeat), the same "play once, then go quiet for the rest"
            philosophy this project's native/--sra 0 output already uses
-           for a part whose declared_bars is shorter than its segment.
-           A part whose real content lands exactly on a bar boundary
-           while the others taper into their last bar measures one bar
-           short of the slot; that is now a 1-rep playthrough plus a bar
-           of padding rather than an outright rejection. */
+           for a part whose declared_bars is shorter than its segment -
+           see RENG_STL.md's own section for the corpus-wide impact
+           statistics behind this change (BIGBAND G1000.STL's Ac2 is the
+           worked example: 5 parts all honestly declare 4 bars, but
+           Ac2's own real content happens to land exactly on a bar
+           boundary with zero remainder while the others taper a little
+           into their last bar, giving Ac2 a real bar count of 3 against
+           the slot's 4 - previously an outright rejection, now simply a
+           1-rep playthrough plus 1 bar of padding). */
         for (i = 0; i < 4; i++) {
             uint32_t bars, real_bars;
             bars = compute_segment_bars(stl->slots, stl->tracks, STL_SRA_MAIN_SLOTS[i].arr,
@@ -1565,8 +1630,8 @@ static int stl_sra1_check(const stl_file_t *stl, uint32_t *out_main_lcm) {
        regardless (Fill), but Intro/Ending just play once at their own
        segment_bars with no such accommodation, so a chord-to-chord
        mismatch here would leave no single consistent length to use.
-       Not expected to occur in practice, but checked rather than
-       assumed. */
+       Not expected to ever actually occur in the real corpus, but
+       checked rather than assumed. */
     {
         static const stl_arrangement_t INTRO_ENDING[2] = { STL_ARR_INTRO, STL_ARR_ENDING };
         int ie, container;
@@ -1767,7 +1832,7 @@ static int sra1_push_gcv(part_events_t *pe, uint32_t tick, uint8_t channel, int 
    value that was effective during the ORIGINAL bar j. This is what
    makes a later repeat's bar 0 reuse the ORIGINAL bar 0's value rather
    than whatever the previous repeat's last bar changed carry to - per
-   the rule.
+   the user's explicit rule (see RENG_STL.md's "每小節開頭補值" section).
 
    A non-Main segment where this part's own part_bars is shorter than
    target_bars (reps forced to 1, see emit_container_segments_sra1())
@@ -1794,11 +1859,12 @@ static smf_status_t emit_part_bars_sra1(const stl_track_t *t, uint8_t channel,
        in - real_bar_ticks for Main (is_main, the only live caller under
        current defines: see this function's own call site), STL_BAR_TICKS
        otherwise (the dead-under-current-defines non-Main path, kept
-       correct rather than deleted). By design, Main's repeat grid steps
-       in real bars, not a fixed 480-tick unit, so every repetition
-       boundary lands on a real downbeat: in a 3/4 file a per-bar CC
-       refresh meant for beat 1 would otherwise land on beat 2 or 3.
-       cycle_ticks is only used
+       correct rather than deleted). Per the user's explicit requirement:
+       Main's repeat grid must step in real bars, not a fixed 480-tick
+       unit, so every repetition boundary lands on a real downbeat -
+       ground-truth case: STL8's "@C_WALTZ.STL" (3/4 time), where a
+       per-bar CC refresh meant for beat 1 was landing on beat 2/3 under
+       the old fixed-480 grid (see RENG_STL.md). cycle_ticks is only used
        below to keep every note's Off inside its own cycle BEFORE that
        cycle gets replayed `reps` times - fixing it once here, ahead of
        the reps loop, means every repeat (and the boundary into the next
@@ -2040,7 +2106,7 @@ done:
    both this part's own content AND any trailing bars needed because
    another part's content ran longer. The only other difference from
    emit_part_bars_sra1(): the per-bar fill grid itself is real_bar_ticks
-   (this file's own real bar length), not STL_BAR_TICKS - by design
+   (this file's own real bar length), not STL_BAR_TICKS - per the user's
    explicit requirement that fills land on real downbeats, not just the
    segment-to-segment gap. target_ticks is always an exact multiple of
    real_bar_ticks (the caller's own ceiling computation guarantees this),
@@ -2187,7 +2253,8 @@ done:
    - a part whose own bars are fewer than this segment's (segment_bars,
      the max across parts) has its own note content repeated to fill the
      gap, since stl_sra1_check() already confirmed the gap is an exact
-     multiple. Intro/Fill/Ending are NOT filled this
+     multiple - see RENG_STL.md's blank-measure section for why this is
+     the correct fill, not a guess. Intro/Fill/Ending are NOT filled this
      way - stl_sra1_check() never validates their blank measure is a
      multiple of anything, so a non-Main part simply plays once and is
      left silent for the remainder, exactly like stage 0.
@@ -2195,8 +2262,8 @@ done:
      main_lcm bars rather than just its own segment_bars, so every one
      of MainA/B/C/D ends up exactly main_lcm bars long REGARDLESS OF
      CHORD - main_lcm here is the single GLOBAL LCM stl_sra1_check()
-     folds all three chords' Main values into, by design
-     choice - also pre-confirmed
+     folds all three chords' Main values into, per the user's explicit
+     choice (see RENG_STL.md's "使用者更正" section) - also pre-confirmed
      to divide evenly. */
 /* Emits exactly one (arrangement, basic/advanced, chord) segment, if it
    has any content: the marker, every contributing part's events (via
@@ -2311,16 +2378,22 @@ static smf_status_t emit_one_segment_sra1(const stl_slot_t *slots, const stl_tra
      is what the 18-slot "SRA 節奏格式" metadata's own IntroA/MainA/
      FillInA/.../EndingB order (slots 1-12) already matches exactly.
    - container2 == 1: container 2 never has Main-type (Original/
-     Variation) content at all.
-     By design: "IntroC->EndingC
+     Variation) content at all (corpus-verified 0/51 has_variation2
+     files - see RENG_STL.md's "一個蘿蔔一個坑" section), so applying
+     the SAME STL_ARRANGEMENT_ORDER walk here produces
+     Intro->Fill->Variation->Fill->Original->Ending once Main's two
+     always-skipped slots are taken out - which a user found
+     surprising, expecting the file to instead read like the 18-slot
+     table's own IntroC/EndingC/IntroD/EndingD/FillInE/Break grouping.
+     Per the user's explicit, exact specification: "IntroC->EndingC
      (x3 和弦) -> IntroD->EndingD (x3 和弦) -> FillInE (x3 和弦) ->
      Break (x3 和弦)" - i.e. Intro+Ending interleaved per chord for
      Basic, then the same for Advanced, THEN (as a separate trailing
      phase) Fill->Variation for every chord, THEN Fill->Original for
      every chord (the Fill phase loops both advi values for generality,
-     even though container 2 never populates its Advanced axis with Fill
-     content, so in practice only the advi==0 pass emits anything
-     there). This ordering is used ONLY for
+     even though corpus-verified 0/51 files ever populate Advanced-axis
+     Fill content in container 2 - so in practice only the advi==0 pass
+     ever actually emits anything there). This ordering is used ONLY for
      container 2's own call - container 1's walk above is completely
      unaffected. */
 static smf_status_t emit_container_segments_sra1(const stl_slot_t *slots, const stl_track_t *tracks,
@@ -2398,7 +2471,7 @@ static smf_t *stl_to_smf_impl(const stl_file_t *stl, smf_status_t *out_status,
     int part_used[STL_NUM_PARTS];
     /* last_marker_tick stays 0 (that's where stl_build_header()'s own
        tick-0 Tempo/Time Signature/track-name events left meta_track's
-       write position). By design, --sra 0
+       write position). Per the user's explicit requirement, --sra 0
        (is_sra0=1, passed by stl_to_smf_sra()) now behaves exactly like
        --sra 1/2 for PAD_LEADING_BLANK_BAR's own one-bar lead-in (see
        that macro's own comment and stl_to_smf_sra1()'s identical pair
@@ -2472,12 +2545,13 @@ smf_t *stl_to_smf(const stl_file_t *stl, smf_status_t *out_status) {
    itself is defined with "x3 種和弦" and .STL genuinely has 3 distinct
    chord variants to show (unlike .STY, which only has one native chord
    and needs sty_to_smf_sra1() to artificially triple it just to match
-   this same skeleton shape). This
+   this same skeleton shape - see RENG_STL.md's "使用者更正" section for
+   why collapsing .STL's chord loop here was a mistake, corrected). This
    function exists at all only to label the walkthrough as explicitly
    "this is SRA stage 0" for side-by-side comparison with .STY's; its
    output is otherwise identical to stl_to_smf()'s EXCEPT for container 2
    (has_variation2 files only), where this function's own call passes
-   sra_container2_order=1 - by design that
+   sra_container2_order=1 - per the user's explicit requirement that
    --sra 0 already reflect the 18-slot "SRA 節奏格式" skeleton's own
    IntroC->EndingC->IntroD->EndingD->FillInE->Break grouping for container
    2, same as --sra 1 (see emit_container_segments()'s own comment) -
@@ -2489,7 +2563,9 @@ smf_t *stl_to_smf_sra(const stl_file_t *stl, smf_status_t *out_status) {
     return stl_to_smf_impl(stl, out_status, STL_CHORD_ORDER, STL_CHORD_ORDER_COUNT, 1);
 }
 
-/* User-requested metadata block: a single Sequencer-Specific meta event (FF 7F - the one meta
+/* User-requested metadata block (see RENG_STL.md/RENG_STY.md's "使用者
+   要求:把 Tempo/拍號/「SRA 節奏格式」18 個區段小節數記進 .mid 檔開頭"
+   section): a single Sequencer-Specific meta event (FF 7F - the one meta
    event type SMF itself reserves for arbitrary application-defined data,
    so no other software misreads it as text/lyrics/markers), tagged with
    ASCII "SRA" (3 bytes) so a reader can find it by searching for that
@@ -2500,9 +2576,14 @@ smf_t *stl_to_smf_sra(const stl_file_t *stl, smf_status_t *out_status) {
    has no content at all:
      IntroA, MainA, FillInA, MainB, FillInB, EndingA,
      IntroB, MainC, FillInC, MainD, FillInD, EndingB,
-     IntroC, EndingC, IntroD, EndingD, FillInE, Break. This is placed at tick 0,
+     IntroC, EndingC, IntroD, EndingD, FillInE, Break
+   (see RENG_STL.md's "SRA 節奏格式" section for what each of these is -
+   Break is the former "FillInE+1" slot the user added once container
+   two's own Fill->Variation/Fill->Original were confirmed, via a full
+   corpus scan, to always appear together or not at all, matching
+   .STY's Fill AB/Fill BA pair exactly). This is placed at tick 0,
    alongside stl_build_header()'s own Tempo/Time Signature/track-name
-   events (untouched by PAD_LEADING_BLANK_BAR, by
+   events (untouched by PAD_LEADING_BLANK_BAR, per the user's own
    choice - see that macro's comment) - entirely outside the per-bar
    fill mechanisms above (SRA1_REFRESH_PATCH_PER_BAR etc. only ever
    touch MIDI channel-voice messages on the per-part tracks, never a
@@ -2545,7 +2626,7 @@ static const stl_sra1_slot_t STL_SRA1_SLOTS[18] = {
 };
 
 /* Returns this slot's own bar count in REAL bar units (real_bar_ticks),
-   for metadata reporting purposes only - by design
+   for metadata reporting purposes only - per the user's explicit
    requirement that the metadata's 18 values describe the same "how many
    real bars" quantity consistently, matching what emit_one_segment_sra1()
    (kind 0/1, non-Main) actually emits exactly. main_lcm (kind 2, Main) is
@@ -2675,12 +2756,12 @@ static int stl_sra1_write_metadata(const stl_file_t *stl, smf_track_t *meta_trac
      1. within a Main segment ONLY, a part whose own declared bars are
         fewer than its segment's is filled by repeating ITS OWN earlier
         bars, wherever the gap is an exact multiple (the blank-measure
-        mechanism) - Intro/Fill/Ending are
+        mechanism documented in RENG_STL.md) - Intro/Fill/Ending are
         never filled this way, since their blank measure's multiple
         relationship is never validated (see point 3);
      2. MainA/B/C/D are additionally expanded to a single GLOBAL LCM
         folded across all three chords (12 values, not 4 - per the
-        by design),
+        user's explicit choice, see RENG_STL.md's "使用者更正" section),
         each looped as a whole so every Main segment in the output is
         the same length regardless of chord;
      3. the whole file is rejected (STL_ERR_IRREGULAR, no partial output)
@@ -2688,7 +2769,7 @@ static int stl_sra1_write_metadata(const stl_file_t *stl, smf_track_t *meta_trac
         Main segment's blank measure isn't an exact multiple, or
         IntroA/B/C/D or EndingA/B/C/D disagrees in bar count (or in
         presence) between the three chords - checked across all three
-        chords - see stl_sra1_check()
+        chords - see stl_sra1_check() and RENG_STL.md's "Fill 超過 1 小
         節 + Main 最小公倍數 >16 + Main 空白非倍數" union/intersection
         table (19 known files that would hit this, under the original
         single-chord check) and "使用者要求...Intro/Ending 跨和弦一致性"
