@@ -67,6 +67,11 @@ class MainActivity : AppCompatActivity() {
         private const val CTRL_CFG_NAME = "ctrl.cfg"
         private const val INIT_HEX_NAME = "sra_init.hex"
         private val NOTE_NAMES = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+        private val SLOT_NAMES = arrayOf(
+            "IntroA", "MainA", "FillA", "MainB", "FillB", "EndA",
+            "IntroB", "MainC", "FillC", "MainD", "FillD", "EndB",
+            "IntroC", "EndC", "IntroD", "EndD", "FillE", "Break"
+        )
     }
 
     private data class ChordTypeDef(
@@ -1025,8 +1030,9 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvTempoSig.text = "${st.tempo} BPM  ${st.beatsPerBar}/${st.noteValue}"
         binding.tvChord.text = st.chordName.ifEmpty { "---" }
+        val slotLabel = SLOT_NAMES.getOrElse(st.activeSlot) { "Bar" }
         binding.tvBeat.text = when {
-            st.playing -> "Bar ${st.currentBar}/${st.totalBars}  ${st.beatStr}"
+            st.playing -> "$slotLabel ${st.currentBar}/${st.totalBars}  ${st.beatStr}"
             st.syncStart -> "[SYNC]"
             else -> "[STOP]"
         }
