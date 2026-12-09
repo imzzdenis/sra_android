@@ -63,13 +63,14 @@ object SraEngine {
         onUpdateListener?.invoke()
     }
 
-    external fun nativeInit(channel: Int, offset: Int): Boolean
+    external fun nativeInit(workDir: String, channel: Int, offset: Int): Boolean
     external fun nativeDestroy()
     external fun nativeLoadSoundFont(path: String): Boolean
     external fun nativeLoadStyleMemory(data: ByteArray): Boolean
     external fun nativeCommand(cmd: Int): Boolean
     external fun nativeSetTempo(bpm: Int): Boolean
     external fun nativeMidiIn(status: Int, data1: Int, data2: Int)
+    external fun nativeMidiCtrlIn(status: Int, data1: Int, data2: Int)
     external fun nativeGetStatus(outInts: IntArray): String
 
     fun getStatus(): Status {

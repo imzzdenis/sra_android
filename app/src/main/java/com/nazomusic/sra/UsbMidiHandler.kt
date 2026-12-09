@@ -16,7 +16,14 @@ class UsbMidiHandler(
     private val onStatusChanged: (String) -> Unit
 ) {
     private var midiManager: MidiManager? = null
-    private val openPorts = mutableMapOf<Int, Pair<MidiDevice, List<MidiOutputPort>>>()
+    private data class OpenEntry(
+        val name: String,
+        val device: MidiDevice,
+        val ports: List<MidiOutputPort>
+    )
+    private val openPorts = mutableMapOf<Int, OpenEntry>()
+    @Volatile
+    private var ctrlDeviceName: String? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private val deviceCallback = object : MidiManager.DeviceCallback() {
@@ -51,6 +58,14 @@ class UsbMidiHandler(
         midiManager = null
     }
 
+    fun setCtrlDeviceName(name: String?) {
+        ctrlDeviceName = name?.takeIf { it.isNotEmpty() }
+    }
+
+    fun getConnectedDeviceNames(): List<String> {
+        return openPorts.values.map { it.name }.distinct()
+    }
+
     fun openBluetoothDevice(btDevice: BluetoothDevice, onResult: (Boolean) -> Unit) {
         val mgr = midiManager ?: run {
             onResult(false)
@@ -70,6 +85,15 @@ class UsbMidiHandler(
         }, handler)
     }
 
+    private fun resolveDeviceName(info: MidiDeviceInfo): String {
+        val props = info.properties
+        val name = props.getString(MidiDeviceInfo.PROPERTY_NAME)
+        if (!name.isNullOrBlank()) return name
+        val product = props.getString(MidiDeviceInfo.PROPERTY_PRODUCT)
+        if (!product.isNullOrBlank()) return product
+        return "MIDI #${info.id}"
+    }
+
     private fun openDevicePorts(device: MidiDevice?): Boolean {
         if (device == null) return false
         val info = device.info ?: run {
@@ -80,16 +104,17 @@ class UsbMidiHandler(
             device.close()
             return true
         }
+        val devName = resolveDeviceName(info)
         val ports = mutableListOf<MidiOutputPort>()
         for (i in 0 until info.outputPortCount) {
             val port = device.openOutputPort(i)
             if (port != null) {
-                port.connect(MidiStreamReceiver())
+                port.connect(MidiStreamReceiver(devName))
                 ports.add(port)
             }
         }
         return if (ports.isNotEmpty()) {
-            openPorts[info.id] = device to ports
+            openPorts[info.id] = OpenEntry(devName, device, ports)
             updateLabel()
             true
         } else {
@@ -100,8 +125,8 @@ class UsbMidiHandler(
 
     private fun closeDevice(deviceId: Int) {
         val entry = openPorts.remove(deviceId) ?: return
-        entry.second.forEach { runCatching { it.close() } }
-        runCatching { entry.first.close() }
+        entry.ports.forEach { runCatching { it.close() } }
+        runCatching { entry.device.close() }
         updateLabel()
     }
 
@@ -113,7 +138,7 @@ class UsbMidiHandler(
         )
     }
 
-    private class MidiStreamReceiver : MidiReceiver() {
+    private inner class MidiStreamReceiver(private val deviceName: String) : MidiReceiver() {
         private var runningStatus = 0
         private val dataBuf = IntArray(2)
         private var dataIndex = 0
@@ -142,7 +167,11 @@ class UsbMidiHandler(
                     if (dataIndex >= expectedBytes) {
                         val d1 = dataBuf[0]
                         val d2 = if (expectedBytes >= 2) dataBuf[1] else 0
-                        SraEngine.nativeMidiIn(runningStatus, d1, d2)
+                        if (deviceName == ctrlDeviceName) {
+                            SraEngine.nativeMidiCtrlIn(runningStatus, d1, d2)
+                        } else {
+                            SraEngine.nativeMidiIn(runningStatus, d1, d2)
+                        }
                         dataIndex = 0
                     }
                 }

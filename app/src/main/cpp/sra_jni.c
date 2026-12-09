@@ -201,9 +201,17 @@ static void cleanup_locked(void) {
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jint channel, jint offset) {
+Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jstring workDir, jint channel, jint offset) {
     if (g_thread_started) {
         return JNI_TRUE;
+    }
+
+    if (workDir) {
+        const char *cdir = (*env)->GetStringUTFChars(env, workDir, NULL);
+        if (cdir) {
+            chdir(cdir);
+            (*env)->ReleaseStringUTFChars(env, workDir, cdir);
+        }
     }
 
     if (g_callback_obj) {
@@ -408,6 +416,20 @@ Java_com_nazomusic_sra_SraEngine_nativeMidiIn(JNIEnv *env, jobject thiz, jint st
     pthread_mutex_lock(&g_mutex);
     if (g_sra) {
         sracore_midi_in(g_sra, (SRABYTE)(status & 0xFF), (SRABYTE)(data1 & 0x7F), (SRABYTE)(data2 & 0x7F));
+        drain_sra_to_synth();
+        sync_status_cache_locked();
+    }
+    pthread_mutex_unlock(&g_mutex);
+}
+
+JNIEXPORT void JNICALL
+Java_com_nazomusic_sra_SraEngine_nativeMidiCtrlIn(JNIEnv *env, jobject thiz, jint status, jint data1, jint data2) {
+    (void)env;
+    (void)thiz;
+
+    pthread_mutex_lock(&g_mutex);
+    if (g_sra) {
+        sracore_midi_ctrl_in(g_sra, (SRABYTE)(status & 0xFF), (SRABYTE)(data1 & 0x7F), (SRABYTE)(data2 & 0x7F));
         drain_sra_to_synth();
         sync_status_cache_locked();
     }

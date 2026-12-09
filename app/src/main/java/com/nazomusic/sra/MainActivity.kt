@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -52,9 +53,15 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_SF2_NAME = "last_sf2_name"
         private const val KEY_CHORD_OFFSET = "chord_offset"
         private const val KEY_NNS_MODE = "nns_mode"
+        private const val KEY_CHANNEL = "key_channel"
+        private const val KEY_CTRL_OFFSET = "ctrl_offset"
+        private const val KEY_CTRL_DEVICE_NAME = "ctrl_device_name"
         private const val KEY_CUSTOM_CHORD_PREFIX = "custom_chord_"
         private const val STYLE_FILE_NAME = "last_style.bin"
         private const val SF2_FILE_NAME = "active.sf2"
+        private const val DEFAULT_STYLE_ASSET = "style0.mid"
+        private const val CTRL_CFG_NAME = "ctrl.cfg"
+        private const val INIT_HEX_NAME = "sra_init.hex"
         private val NOTE_NAMES = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
     }
 
@@ -124,6 +131,18 @@ class MainActivity : AppCompatActivity() {
         uri?.let { loadSf2FromUri(it) }
     }
 
+    private val pickCfgLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { saveConfigFileFromUri(it, CTRL_CFG_NAME) }
+    }
+
+    private val pickHexLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { saveConfigFileFromUri(it, INIT_HEX_NAME) }
+    }
+
     private val blePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -154,13 +173,17 @@ class MainActivity : AppCompatActivity() {
 
         chordOffset = prefs.getInt(KEY_CHORD_OFFSET, 0).coerceIn(-5, 5)
         nnsMode = prefs.getBoolean(KEY_NNS_MODE, false)
+        val initChannel = prefs.getInt(KEY_CHANNEL, 0).let { if (it == 3) 3 else 0 }
+        val initOffset = prefs.getInt(KEY_CTRL_OFFSET, 0).coerceIn(-2, 2)
+
+        ensureDefaultAssets()
 
         SraEngine.onUpdateListener = {
             uiHandler.removeCallbacks(immediateRefreshRunnable)
             uiHandler.post(immediateRefreshRunnable)
         }
 
-        if (!SraEngine.nativeInit(0, 0)) {
+        if (!SraEngine.nativeInit(filesDir.absolutePath, initChannel, initOffset)) {
             Toast.makeText(this, getString(R.string.toast_init_failed), Toast.LENGTH_LONG).show()
         } else {
             restoreSavedFiles()
@@ -169,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         usbMidi = UsbMidiHandler(this) { statusText ->
             runOnUiThread { binding.tvMidiStatus.text = statusText }
         }
+        usbMidi.setCtrlDeviceName(prefs.getString(KEY_CTRL_DEVICE_NAME, null))
         usbMidi.start()
 
         setupButtons()
@@ -191,8 +215,8 @@ class MainActivity : AppCompatActivity() {
         binding.btnLoadSf2.setOnClickListener {
             pickSf2Launcher.launch(arrayOf("*/*"))
         }
-        binding.btnBleMidi.setOnClickListener {
-            startBleMidiFlow()
+        binding.btnSettings.setOnClickListener {
+            showSettingsDialog()
         }
 
         binding.btnStart.setOnClickListener { SraEngine.nativeCommand(SraEngine.CMD_START) }
@@ -535,6 +559,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun ensureDefaultAssets() {
+        listOf(CTRL_CFG_NAME, INIT_HEX_NAME).forEach { name ->
+            val dest = File(filesDir, name)
+            if (!dest.exists()) {
+                runCatching {
+                    assets.open(name).use { input ->
+                        FileOutputStream(dest).use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadDefaultStyleFromAssets(): Boolean {
+        val bytes = runCatching { assets.open(DEFAULT_STYLE_ASSET).use { it.readBytes() } }.getOrNull()
+        if (bytes != null && bytes.isNotEmpty() && SraEngine.nativeLoadStyleMemory(bytes)) {
+            savedStyleName = DEFAULT_STYLE_ASSET
+            return true
+        }
+        return false
+    }
+
     private fun restoreSavedFiles() {
         val styleFile = File(filesDir, STYLE_FILE_NAME)
         if (styleFile.exists()) {
@@ -542,6 +588,8 @@ class MainActivity : AppCompatActivity() {
             if (bytes != null && bytes.isNotEmpty() && SraEngine.nativeLoadStyleMemory(bytes)) {
                 savedStyleName = prefs.getString(KEY_STYLE_NAME, null)
             }
+        } else {
+            loadDefaultStyleFromAssets()
         }
 
         val sf2File = File(filesDir, SF2_FILE_NAME)
@@ -622,6 +670,176 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }.start()
+    }
+
+    private fun showSettingsDialog() {
+        val padPx = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padPx, padPx, padPx, 0)
+        }
+
+        var dialog: AlertDialog? = null
+
+        val btnBle = Button(this).apply {
+            text = getString(R.string.btn_ble_midi)
+            setOnClickListener {
+                dialog?.dismiss()
+                startBleMidiFlow()
+            }
+        }
+
+        val allowedChannels = intArrayOf(0, 3)
+        val channelLabels = arrayOf("Ch 1", "Ch 4")
+        val curChannel = prefs.getInt(KEY_CHANNEL, 0).let { if (it == 3) 3 else 0 }
+
+        val lblCh = TextView(this).apply {
+            text = getString(R.string.label_key_channel)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spCh = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                channelLabels
+            )
+            setSelection(if (curChannel == 3) 1 else 0)
+        }
+
+        val allowedOffsets = intArrayOf(-2, -1, 0, 1, 2)
+        val offsetLabels = arrayOf("-2", "-1", "0", "+1", "+2")
+        val curOffset = prefs.getInt(KEY_CTRL_OFFSET, 0).coerceIn(-2, 2)
+
+        val lblOffset = TextView(this).apply {
+            text = getString(R.string.label_ctrl_offset)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spOffset = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                offsetLabels
+            )
+            setSelection(allowedOffsets.indexOf(curOffset).coerceAtLeast(0))
+        }
+
+        val curCtrlName = prefs.getString(KEY_CTRL_DEVICE_NAME, null)
+        val connectedNames = usbMidi.getConnectedDeviceNames()
+        val ctrlCandidates = mutableListOf(getString(R.string.ctrl_device_none))
+        connectedNames.forEach { ctrlCandidates.add(it) }
+        if (!curCtrlName.isNullOrEmpty() && !connectedNames.contains(curCtrlName)) {
+            ctrlCandidates.add(curCtrlName)
+        }
+        val lblCtrlDev = TextView(this).apply {
+            text = getString(R.string.label_ctrl_device)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spCtrlDev = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                ctrlCandidates
+            )
+            val selIdx = if (curCtrlName.isNullOrEmpty()) 0 else ctrlCandidates.indexOf(curCtrlName).coerceAtLeast(0)
+            setSelection(selIdx)
+        }
+
+        val btnPickCfg = Button(this).apply {
+            text = getString(R.string.btn_pick_ctrl_cfg)
+            setOnClickListener {
+                dialog?.dismiss()
+                pickCfgLauncher.launch(arrayOf("*/*"))
+            }
+        }
+        val btnPickHex = Button(this).apply {
+            text = getString(R.string.btn_pick_init_hex)
+            setOnClickListener {
+                dialog?.dismiss()
+                pickHexLauncher.launch(arrayOf("*/*"))
+            }
+        }
+        val btnDefaultStyle = Button(this).apply {
+            text = getString(R.string.btn_reset_default_style)
+            setOnClickListener {
+                dialog?.dismiss()
+                File(filesDir, STYLE_FILE_NAME).delete()
+                prefs.edit().remove(KEY_STYLE_NAME).apply()
+                if (loadDefaultStyleFromAssets()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_default_style_loaded),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        container.addView(btnBle)
+        container.addView(lblCh)
+        container.addView(spCh)
+        container.addView(lblOffset)
+        container.addView(spOffset)
+        container.addView(lblCtrlDev)
+        container.addView(spCtrlDev)
+        container.addView(btnPickCfg)
+        container.addView(btnPickHex)
+        container.addView(btnDefaultStyle)
+
+        val scrollWrapper = ScrollView(this).apply {
+            addView(container)
+        }
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.settings_title)
+            .setView(scrollWrapper)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                val newChannel = allowedChannels[spCh.selectedItemPosition]
+                val newOffset = allowedOffsets[spOffset.selectedItemPosition]
+                val ctrlPos = spCtrlDev.selectedItemPosition
+                val newCtrlName = if (ctrlPos == 0) null else ctrlCandidates[ctrlPos]
+
+                if (newCtrlName != curCtrlName) {
+                    prefs.edit().apply {
+                        if (newCtrlName == null) remove(KEY_CTRL_DEVICE_NAME)
+                        else putString(KEY_CTRL_DEVICE_NAME, newCtrlName)
+                    }.apply()
+                    usbMidi.setCtrlDeviceName(newCtrlName)
+                }
+
+                if (newChannel != curChannel || newOffset != curOffset) {
+                    prefs.edit()
+                        .putInt(KEY_CHANNEL, newChannel)
+                        .putInt(KEY_CTRL_OFFSET, newOffset)
+                        .apply()
+                    Toast.makeText(
+                        this,
+                        getString(R.string.settings_restart_hint),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+
+        dialog.show()
+    }
+
+    private fun saveConfigFileFromUri(uri: Uri, targetName: String) {
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        if (bytes == null) {
+            Toast.makeText(this, getString(R.string.toast_file_read_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = runCatching {
+            File(filesDir, targetName).writeBytes(bytes)
+            true
+        }.getOrDefault(false)
+        Toast.makeText(
+            this,
+            if (ok) getString(R.string.toast_file_saved_restart, targetName)
+            else getString(R.string.toast_file_read_failed),
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun startBleMidiFlow() {

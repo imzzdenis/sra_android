@@ -36,13 +36,13 @@
                 android:text="@string/btn_load_sf2" />
 
             <Button
-                android:id="@+id/btnBleMidi"
+                android:id="@+id/btnSettings"
                 style="@style/ArrangerButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:backgroundTint="#2E3B4E"
-                android:text="@string/btn_ble_midi" />
+                android:text="@string/btn_settings" />
         </LinearLayout>
 
         <!-- Status Display -->

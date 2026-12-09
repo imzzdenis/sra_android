@@ -10,13 +10,14 @@ In many everyday scenarios, the Android edition is even more practical than the 
 
 * **Desktop-Grade `libsracore` Engine**
   * Uses the exact same C core as SRA for Linux/Windows.
-  * Supports **Yamaha `.sty` / `.prs`**, **Roland `.stl`**, and **Standard MIDI (`.mid`, SRA Format A/B)** style files.
+  * Supports **Yamaha `.sty` / `.prs`**, **Roland `.stl`**, and **Standard MIDI (`.mid`, SRA Format A/B)** style files, with a built-in default **`style0.mid`** ready out of the box.
   * Full **4-variation arranger structure**: **4 Intros, 4 Mains, 4 Fill-Ins, 4 Endings**, plus **Break**, **Sync Start**, and **Fade Out** (with automatic fallback for styles with fewer sections).
 * **Built-in FluidSynth + Low-Latency AAudio**
   * Integrated FluidSynth engine outputting through Google Oboe / **AAudio (`LowLatency` mode)** on Android 8.1+—no external synth or PC required.
   * Load any `.sf2` SoundFont directly from your phone storage.
-* **Plug-and-Play USB & Bluetooth LE MIDI**
+* **Plug-and-Play USB & Bluetooth LE MIDI (with Dual MIDI IN CTRL Support)**
   * Connect a USB MIDI keyboard via an OTG adapter with hot-plug support, or pair wirelessly with a **Bluetooth LE MIDI (BLE MIDI)** controller (supported on Android 8.0+).
+  * Just like the Linux/Windows editions, SRA for Android supports a **dedicated second MIDI IN device as a CTRL controller**—assign any connected USB or BLE MIDI device in **Settings**, and customize command mappings and initialization via **`ctrl.cfg`** and **`sra_init.hex`** (plus configurable **KeyCH** and **Offset**).
 * **On-Screen Touch Chord & Arranger Surface**
   * **12 Preset Chord Pads** + **12 Customizable Chord Pads** (supporting all 22 `libsracore` chord types and optional slash-chord bass notes).
   * **One-Tap Transposition (`-5` to `+5` semitones)** for the touch chord pads, plus instant **Reset to Natural (`0`)**.

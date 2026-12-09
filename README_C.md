@@ -9,12 +9,13 @@
 ## 主要特色
 
 * **與桌面版完全一致的 `libsracore` 核心**
-  * 原生支援 **Yamaha `.sty` / `.prs`**、**Roland `.stl`** 與 **Standard MIDI（`.mid`，SRA Format A/B）** 節奏格式。
+  * 原生支援 **Yamaha `.sty` / `.prs`**、**Roland `.stl`** 與 **Standard MIDI（`.mid`，SRA Format A/B）** 節奏格式，安裝後即內建預設 **`style0.mid`** 可立即試彈。
   * 完整支援專業編曲鍵盤的 **4 組段落架構**：**4 種前奏（Intro A–D）、4 種主奏變奏（Main A–D）、4 種過門（Fill-In A–D）、4 種尾奏（Ending A–D）**，外加 **Break**、**Sync Start** 與 **Fade Out**（段落較少的節奏檔會自動智慧回退）。
 * **內建 FluidSynth + 低延遲 AAudio**
   * 透過 Google Oboe 驅動在 Android 8.1+ 自動啟用 **AAudio（LowLatency 模式）**，不需外接任何音源器或電腦，即可載入手機內的 `.sf2` 音色庫即時發聲。
-* **隨插即用 USB OTG 與藍牙 MIDI（BLE MIDI）**
+* **隨插即用 USB OTG 與藍牙 MIDI（支援第二組 MIDI IN CTRL 控制）**
   * 支援透過 OTG 轉接線熱插拔 USB MIDI 鍵盤，也支援掃描並連線 **藍牙 BLE MIDI** 無線鍵盤（相容 Android 8.0 以上）。
+  * **如同 Linux / Windows 版一樣，支援指定第二組 MIDI IN 作為專用 CTRL 控制裝置**：可在「設定」中指定任一已連線的 USB 或藍牙裝置為 CTRL，並可自由匯入自訂 **`ctrl.cfg`** 與 **`sra_init.hex`**（亦支援設定 **KeyCH** 與 **Offset**）。
 * **直覺順手的觸控和弦與伴奏面板**
   * **12 顆常用預設和弦** ＋ **12 顆可自訂和弦按鈕**（完整支援 `libsracore` 全部 22 種和弦類型與斜線轉位低音）。
   * **一鍵升降半音移調（`-5` ～ `+5`）**：隨時為觸控和弦鍵快速換調，並支援一鍵回到原調。
