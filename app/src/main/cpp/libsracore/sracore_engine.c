@@ -523,12 +523,9 @@ static void sra_select_main(SraCore *sra, int desired_slot, int fallback_slot, S
     if (!sra->start_f) {
         sra_apply_main_slot(sra, slot, var);
         sra->pending_main_slot = -1;
-    } else if (sra->session == 0 || sra->session == 5 ||
-               sra->session_map[target_sess] != (SRABYTE)slot) {
-        /* Defer slot switch until next bar boundary so the current
-           bar's style_buf read position stays intact.  When playing
-           Intro/Ending, always queue the transition back to Main even
-           if the target Main slot already matches session_map. */
+    } else if (sra->session_map[target_sess] != (SRABYTE)slot) {
+        /* Defer slot switch until next Main bar boundary so Intro,
+           Ending, Fill-In, and the current bar finish intact. */
         sra->pending_main_slot = slot;
     } else {
         sra->pending_main_slot = -1;
@@ -973,17 +970,10 @@ void sra_step(SraCore *sra) {
 
     /* Bar boundary */
     if (sra->a_time == 0) {
-        if (sra->pending_main_slot >= 0 && sra->session != 2 && sra->session != 4) {
+        if (sra->pending_main_slot >= 0 && (sra->session == 1 || sra->session == 3)) {
             sra_all_note_off(sra);
             sra_apply_main_slot(sra, sra->pending_main_slot, sra->var_f);
-            if (sra->session == 0 || sra->session == 5) {
-                sra->session = sra->var_f ? 3 : 1;
-                sra->session_time = 0;
-                sra_lower_on(sra);
-            }
             sra->pending_main_slot = -1;
-            sra->pending_ending_slot = -1;
-            sra->ief = 0;
             sra->ief2 = 1;
         }
         if (sra->ief2)              { sra_all_note_off(sra); sra->ief2 = 0; }
@@ -1032,7 +1022,7 @@ void sra_step(SraCore *sra) {
             sra->session = 2 * sra->var_f + 1;
             sra->session_time = 0;
         } else if (sra->session == 5 && !sra->ief &&
-                   sra->pending_ending_slot < 0 && sra->pending_main_slot < 0 &&
+                   sra->pending_ending_slot < 0 &&
                    sra->session_time == (sra->el - 1)) {
             sra_exec_command(sra, SRA_CMD_START);
             return;
