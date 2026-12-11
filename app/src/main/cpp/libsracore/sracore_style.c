@@ -275,14 +275,7 @@ int sra_is_sustained(const SraCore *sra, SRABYTE status_or_channel) {
     SRABYTE ch = (SRABYTE)(status_or_channel & 0x0f);
 
     /* Only the six melodic accompaniment channels can ever be
-       sustained tones.  ACCBASS has its own voicing rule (root/bass
-       tracking) and DRUM/SUBDRUM must never be transposed at all, so a
-       GCV marker on those channels is ignored outright - and the
-       converters DO emit one there: stl2mid derives GCV from the
-       source track's ACV count, which a drum or bass track can carry
-       just as well as a string pad.  Corpus check: of the 33 format B
-       styles that have any GCV on at all, GCV lands on ACCBASS in 22
-       of them, on DRUM in 22 and on SUBDRUM in 21. */
+       sustained tones; ACCBASS, DRUM, and SUBDRUM ignore GCV markers. */
     if (ch != ACC1 && ch != ACC2 && ch != ACC3 &&
         ch != ACC4 && ch != ACC5 && ch != ACC6) return 0;
 
@@ -755,8 +748,6 @@ static int sra_format_b_group_ok(const SraFormatB *b, int base) {
     /* Sessions 2 and 4 are always exactly one bar in the engine. */
     if (b->slot[base + SRA_B_FILL_A] != 1 ||
         b->slot[base + SRA_B_FILL_B] != 1) return 0;
-    /* Original and Variation share one length (ml) in the engine. */
-    if (b->slot[base + SRA_B_MAIN_B] != b->slot[base + SRA_B_MAIN_A]) return 0;
     return 1;
 }
 
@@ -1054,6 +1045,9 @@ static int sra_load_smf_buffer(SraCore *sra, const SRABYTE *data, size_t data_le
             int g2 = SRA_B_GROUP_BASE + i;
             sra->session_map[i] = (sra->session_bars[g2] > 0)
                                 ? (SRABYTE)g2 : (SRABYTE)i;
+        }
+        if (sra->session_bars[sra->session_map[3]] == 0) {
+            sra->session_map[3] = 1;
         }
         sra->il = sra->session_bars[sra->session_map[0]];
         sra->ml = sra->session_bars[sra->session_map[1]];

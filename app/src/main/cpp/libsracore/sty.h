@@ -3,13 +3,10 @@
  * files, and a converter to the smf_t model from smf.h so a parsed style
  * can be written out as a standard .mid file.
  *
- * UNLIKE stl.h (a from-scratch reverse-engineered format), this format is
- * an official-ish, well-documented community specification: "Style Files -
- * Introduction and Details" v2.1 (StyleFileDescription_v21.pdf, shipped
- * alongside this library, authored by Peter Wierzba and Michael P.
- * Bedesem). Nothing here was reverse-engineered by hex analysis; every
- * field below is taken directly from that document and cross-checked
- * against the 22 sample .prs files in this project's "STY" directory.
+ * UNLIKE stl.h (a from-scratch reverse-engineered format), this format
+ * is covered by a well-documented community specification. Nothing here
+ * was reverse-engineered by hex analysis; every field below is taken
+ * from that description.
  *
  * ------------------------------------------------------------------
  * File layout:
@@ -80,10 +77,9 @@
  * CASM's transposition-rule and mute fields (Source Root/Chord Type,
  * Chord Mute, NTR, NTT, Note Low/High Limit - see sty_casm_entry_t) are
  * also READ and stored, per (style part, source channel), the same
- * scoping channel_remap already uses - cross-checked against the 22-file
- * corpus (every file's CASM uses exclusively the newer "Ctb2" sub-
- * structure; none use "Ctab", so that older layout's byte offsets are
- * taken directly from the spec and have NOT been corpus-verified).
+ * scoping channel_remap already uses. Real files use the newer "Ctb2"
+ * sub-structure; the older "Ctab" layout's byte offsets are taken from
+ * the specification and are untested.
  * Reading this data is NOT the same as interpreting it: sty_to_smf()
  * still does not implement any live transposition/mute logic - by the
  * same explicit scope decision as before - it plays back exactly what's
@@ -91,17 +87,11 @@
  * and how to use this now-available data for anything beyond that is a
  * separate, not-yet-made decision.
  *
- * Confidence: everything above is taken directly from a well-documented
- * community specification (not reverse-engineered) and cross-checked
- * against the 22-file sample corpus in this project - marker text,
- * channel numbering, chunk shapes, and the CASM fields above were all
- * confirmed present exactly as documented (e.g. every channel's Source
- * Root/Chord Type decoded to C/Maj7, matching the file header comment's
- * "almost always CMaj7" claim; NTR/NTT/HighKey/NoteLimit/RTR all land in
- * their documented valid ranges). The specification's own authors flag a
- * handful of unresolved edge cases (full semantics of the Cntt structure,
- * a few unknown trailing Ctb2 bytes, Chord Mute bits 2/3) - none of which
- * this library reads.
+ * Confidence: everything above comes from a well-documented community
+ * specification rather than reverse engineering. That specification's
+ * own authors flag a handful of unresolved edge cases - the full
+ * semantics of the Cntt structure, a few unknown trailing Ctb2 bytes,
+ * Chord Mute bits 2/3 - none of which this library reads.
  */
 #ifndef STY_H
 #define STY_H
@@ -132,8 +122,7 @@ const char *sty_strerror(sty_status_t code);
    the Mains rather than grouped separately. A part missing from a given
    file is simply skipped, no gap left (same rule as stl_to_smf()).
    "Intro D"/"Ending D" (PSR-2000 only) and "Fill In AB" (PSR-8000 only)
-   are recognized but were not observed in this project's 22-file sample
-   corpus. */
+   are recognized but rare. */
 typedef enum {
     STY_SEC_INTRO_A = 0,
     STY_SEC_INTRO_B,
@@ -184,10 +173,8 @@ typedef struct {
 /* One CASM Ctab/Ctb2 "second part" note-range sub-structure (Table 12's
    NTR..RTR fields for the old "Ctab" layout; one of up to 3 - low/mid/
    high - for the newer "Ctb2" layout, Table 15). Raw values, exactly as
-   the spec documents them - see StyleFileDescription_v21.pdf chapter
-   4.6.3.4 (Ctab) / 4.6.3.6 (Ctb2) for the full meaning of each field;
-   not reinterpreted or applied by this library (see the file header
-   comment's scope note). */
+   the specification documents them; not reinterpreted or applied by
+   this library (see the file header comment's scope note). */
 typedef struct {
     uint8_t ntr;              /* Note Transposition Rule: Ctab 0/1 (Root
                                   Transposition/Root Fixed); Ctb2 adds 2
@@ -211,9 +198,8 @@ typedef struct {
     int present;
     int is_ctb2;               /* 1 if this came from a "Ctb2" structure,
                                    0 from the older "Ctab" one (see the
-                                   file header comment - this project's
-                                   corpus is 100% Ctb2; Ctab support is
-                                   spec-only, not corpus-verified) */
+                                   file header comment - Ctab support is
+                                   untested) */
     uint8_t source_root;       /* Table 12 byte 18: 0=C .. 0x0B=B - the
                                    key the source channel was recorded in
                                    (together with source_chord_type) */
@@ -250,21 +236,16 @@ typedef struct {
        before setup_end_tick - copied verbatim into sty_to_smf()'s output,
        no reinterpretation needed.
 
-       Time Signature is indeed normally exactly one, in the setup block.
-       Set Tempo is NOT: corpus-verified (22-file corpus), 21/22 files
-       carry many more Set Tempo events after the setup block, overwhelmingly
-       concentrated in Ending sections (302 occurrences corpus-wide, vs only
-       25 in Intro and 0 in Main/Fill) - real ritardando/accelerando tempo
-       curves, not redundant restatements (e.g. PopWaltz.T108.prs ramps
-       85->81.9->80->78->77->60 BPM across its "Ending B" section). This
-       field and sty_to_smf() deliberately capture and emit only the single
-       setup-block value, ignoring every later Set Tempo - mirroring
-       stl_to_smf()'s single fixed-tempo-for-the-whole-file output, and
-       consistent with the spec's documented SInt/SFF2 initialization
-       semantics (the setup block's tempo is the style's nominal tempo;
-       what a specific performance does with it afterwards, including a
-       scripted ritardando, is section-specific expressive detail this
-       library does not attempt to reproduce). */
+       Time Signature is normally exactly one, in the setup block. Set
+       Tempo is NOT: a file commonly carries many more after the setup
+       block, concentrated in Ending sections and occasionally Intro,
+       never Main or Fill - real ritardando/accelerando curves, not
+       redundant restatements. This field and sty_to_smf() capture and
+       emit only the setup-block value, ignoring every later Set Tempo,
+       mirroring stl_to_smf()'s single fixed tempo for the whole file.
+       The setup block's tempo is the style's nominal tempo; a
+       section-specific expressive curve is detail this library does not
+       reproduce. */
     int has_tempo;
     uint8_t tempo_data[3];
     int has_timesig;
@@ -361,13 +342,12 @@ sty_status_t sty_write_gcv_report(const sty_file_t *sty,
 smf_t *sty_to_smf(const sty_file_t *sty, smf_status_t *out_status);
 
 /* Experimental alternate layout, for side-by-side comparison with the
-   .STL ("SRA 節奏格式") container-expansion shape documented in
-   RENG_STL.md - NOT a claim that .STY actually works this way (it
-   doesn't: no chord x3 repetition, no Basic/Advanced axis, Fill AA/BB/
-   CC/DD are each bound 1:1 to a single Main rather than shared across a
-   Basic/Advanced pair the way .STL's Fill->Original/Fill->Variation
-   codes are - see RENG_STL.md's "使用者提出假設" / "純討論" sections for
-   why this is a numeric-slot-count match only, not a structural one).
+   .STL ("SRA 節奏格式") container-expansion shape - NOT a claim that
+   .STY actually works this way (it doesn't: no chord x3 repetition, no
+   basic/advanced axis, and Fill AA/BB/CC/DD are each bound 1:1 to a
+   single Main rather than shared across a basic/advanced pair the way
+   .STL's Fill->Original/Fill->Variation codes are; this is a
+   numeric-slot-count match only, not a structural one).
    Re-emits the exact same style parts as sty_to_smf(), just in the
    order that lines up with the SRA skeleton's single-chord row layout
    (IntroA->MainA->FillInA->MainB->FillInB->EndingA->IntroB->MainC->
@@ -388,12 +368,11 @@ smf_t *sty_to_smf_sra(const sty_file_t *sty, smf_status_t *out_status);
      exact text), so the output's shape lines up with .STL's native
      x3-chord walkthrough. The three copies are byte-for-byte identical
      content under three different labels - NOT a claim that .STY
-     actually has 3 distinct chord variants (see sty_to_smf_sra1()'s doc
-     comment in sty.c and RENG_STL.md's "SRA 節奏格式" section) - purely
-     so the two formats' --sra output can be compared side by side.
+     actually has 3 distinct chord variants - purely so the two formats'
+     --sra output can be compared side by side.
    - within each of those three copies, expands Main A/B/C/D to their
      LCM (each looped as a whole) - the .STY analogue of .STL stage 1's
-     Main-LCM rule (see RENG_STL.md). .STY has no analogue of .STL stage
+     Main-LCM rule. .STY has no analogue of .STL stage
      1's OTHER rule (per-part blank-measure filling - a .STY section has
      no per-channel declared length separate from its own tick span, so
      there's nothing to fill within one), and needs no validation/
