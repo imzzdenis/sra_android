@@ -18,6 +18,7 @@
     <string name="settings_title">設定</string>
     <string name="label_key_channel">主旋律通道 (KeyCH)</string>
     <string name="label_ctrl_offset">控制區八度偏移 (Offset)</string>
+    <string name="label_split_point">左右手鍵盤分割點 (Split)</string>
     <string name="settings_restart_hint">已儲存，請重新啟動 App 以套用設定</string>
     <string name="label_ctrl_device">MIDI CTRL 裝置</string>
     <string name="ctrl_device_none">無 (停用)</string>

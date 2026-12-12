@@ -72,6 +72,7 @@ object SraEngine {
     external fun nativeMidiIn(status: Int, data1: Int, data2: Int)
     external fun nativeMidiCtrlIn(status: Int, data1: Int, data2: Int)
     external fun nativeSetEffects(reverbLevel: Int, reverbRoom: Int, chorusLevel: Int)
+    external fun nativeSetSplitPoint(note: Int)
     external fun nativeGetStatus(outInts: IntArray): String
 
     fun getStatus(): Status {

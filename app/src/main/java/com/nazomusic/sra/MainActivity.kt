@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var usbMidi: UsbMidiHandler
     private val uiHandler = Handler(Looper.getMainLooper())
     private var chordOffset = 0
+    private var splitPoint = 60
     private var nnsMode = false
     private var customEditMode = false
     private var savedStyleName: String? = null
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_NNS_MODE = "nns_mode"
         private const val KEY_CHANNEL = "key_channel"
         private const val KEY_CTRL_OFFSET = "ctrl_offset"
+        private const val KEY_SPLIT_POINT = "split_point"
         private const val KEY_CTRL_DEVICE_NAME = "ctrl_device_name"
         private const val KEY_REVERB_LEVEL = "reverb_level"
         private const val KEY_REVERB_ROOM = "reverb_room"
@@ -183,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         chordOffset = prefs.getInt(KEY_CHORD_OFFSET, 0).coerceIn(-5, 5)
+        splitPoint = prefs.getInt(KEY_SPLIT_POINT, 60).coerceIn(48, 72)
         nnsMode = prefs.getBoolean(KEY_NNS_MODE, false)
         val initChannel = prefs.getInt(KEY_CHANNEL, 0).let { if (it == 3) 3 else 0 }
         val initOffset = prefs.getInt(KEY_CTRL_OFFSET, 0).coerceIn(-2, 2)
@@ -201,6 +204,7 @@ class MainActivity : AppCompatActivity() {
             val revRoom = prefs.getInt(KEY_REVERB_ROOM, 40).coerceIn(0, 100)
             val choLevel = prefs.getInt(KEY_CHORUS_LEVEL, 40).coerceIn(0, 100)
             SraEngine.nativeSetEffects(revLevel, revRoom, choLevel)
+            SraEngine.nativeSetSplitPoint(splitPoint)
             restoreSavedFiles()
         }
 
@@ -411,7 +415,7 @@ class MainActivity : AppCompatActivity() {
         val transposedRootPc = (rootPc + chordOffset + 12) % 12
         val maxInterval = intervals.maxOrNull() ?: 0
         var rootNote = 36 + transposedRootPc
-        if (rootNote + maxInterval >= 60) {
+        while (rootNote + maxInterval >= splitPoint && rootNote - 12 >= 24) {
             rootNote -= 12
         }
         val notes = mutableListOf<Int>()
@@ -805,6 +809,25 @@ class MainActivity : AppCompatActivity() {
             setSelection(allowedOffsets.indexOf(curOffset).coerceAtLeast(0))
         }
 
+        val splitNotes = (48..72).toList()
+        val splitLabels = splitNotes.map { note ->
+            val name = NOTE_NAMES[note % 12]
+            val oct = (note / 12) - 1
+            "$name$oct ($note)"
+        }
+        val lblSplit = TextView(this).apply {
+            text = getString(R.string.label_split_point)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spSplit = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                splitLabels
+            )
+            setSelection(splitNotes.indexOf(splitPoint).coerceAtLeast(12))
+        }
+
         val curCtrlName = prefs.getString(KEY_CTRL_DEVICE_NAME, null)
         val connectedNames = usbMidi.getConnectedDeviceNames()
         val ctrlCandidates = mutableListOf(getString(R.string.ctrl_device_none))
@@ -905,6 +928,8 @@ class MainActivity : AppCompatActivity() {
         container.addView(spCh)
         container.addView(lblOffset)
         container.addView(spOffset)
+        container.addView(lblSplit)
+        container.addView(spSplit)
         container.addView(lblCtrlDev)
         container.addView(spCtrlDev)
         container.addView(lblRevLvl)
@@ -937,8 +962,15 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.btn_save) { _, _ ->
                 val newChannel = allowedChannels[spCh.selectedItemPosition]
                 val newOffset = allowedOffsets[spOffset.selectedItemPosition]
+                val newSplit = splitNotes[spSplit.selectedItemPosition]
                 val ctrlPos = spCtrlDev.selectedItemPosition
                 val newCtrlName = if (ctrlPos == 0) null else ctrlCandidates[ctrlPos]
+
+                if (newSplit != splitPoint) {
+                    splitPoint = newSplit
+                    prefs.edit().putInt(KEY_SPLIT_POINT, splitPoint).apply()
+                    SraEngine.nativeSetSplitPoint(splitPoint)
+                }
 
                 prefs.edit()
                     .putInt(KEY_REVERB_LEVEL, curRevLevel)

@@ -458,6 +458,18 @@ Java_com_nazomusic_sra_SraEngine_nativeSetEffects(JNIEnv *env, jobject thiz,
     pthread_mutex_unlock(&g_mutex);
 }
 
+JNIEXPORT void JNICALL
+Java_com_nazomusic_sra_SraEngine_nativeSetSplitPoint(JNIEnv *env, jobject thiz, jint note) {
+    (void)env;
+    (void)thiz;
+
+    pthread_mutex_lock(&g_mutex);
+    if (g_sra) {
+        sracore_set_split_point(g_sra, (int)note);
+    }
+    pthread_mutex_unlock(&g_mutex);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_nazomusic_sra_SraEngine_nativeGetStatus(JNIEnv *env, jobject thiz, jintArray outInts) {
     (void)thiz;

@@ -18,6 +18,7 @@
     <string name="settings_title">Settings</string>
     <string name="label_key_channel">Melody Channel (KeyCH)</string>
     <string name="label_ctrl_offset">Control Offset</string>
+    <string name="label_split_point">Keyboard Split Point</string>
     <string name="settings_restart_hint">Saved. Please restart the app to apply changes.</string>
     <string name="label_ctrl_device">MIDI CTRL Device</string>
     <string name="ctrl_device_none">None (Disabled)</string>
