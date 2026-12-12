@@ -825,7 +825,7 @@ class MainActivity : AppCompatActivity() {
                 android.R.layout.simple_spinner_dropdown_item,
                 splitLabels
             )
-            setSelection(splitNotes.indexOf(splitPoint).coerceAtLeast(12))
+            setSelection(splitNotes.indexOf(splitPoint).let { if (it >= 0) it else 12 })
         }
 
         val curCtrlName = prefs.getString(KEY_CTRL_DEVICE_NAME, null)
