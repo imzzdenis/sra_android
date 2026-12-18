@@ -30,6 +30,7 @@ object SraEngine {
     const val CMD_TOGGLE_ACCBASS = 22
     const val CMD_TOGGLE_DRUM = 23
     const val CMD_RESET = 26
+    const val CMD_TOGGLE_ON_BASS = 37
 
     data class Status(
         val styleLoaded: Boolean,
@@ -58,9 +59,14 @@ object SraEngine {
     private val intBuf = IntArray(18)
 
     var onUpdateListener: (() -> Unit)? = null
+    var onMidiOutputListener: ((Int) -> Unit)? = null
 
     fun onEngineUpdate() {
         onUpdateListener?.invoke()
+    }
+
+    fun onMidiOutput(packed: Int) {
+        onMidiOutputListener?.invoke(packed)
     }
 
     external fun nativeInit(workDir: String, channel: Int, offset: Int): Boolean
@@ -73,6 +79,7 @@ object SraEngine {
     external fun nativeMidiCtrlIn(status: Int, data1: Int, data2: Int)
     external fun nativeSetEffects(reverbLevel: Int, reverbRoom: Int, chorusLevel: Int)
     external fun nativeSetSplitPoint(note: Int)
+    external fun nativeSetMidiOutEnabled(enabled: Boolean)
     external fun nativeGetStatus(outInts: IntArray): String
 
     fun getStatus(): Status {

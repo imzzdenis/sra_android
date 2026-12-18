@@ -33,6 +33,8 @@ static struct timespec g_start_ts;
 static JavaVM *g_jvm = NULL;
 static jobject g_callback_obj = NULL;
 static jmethodID g_on_update_mid = NULL;
+static jmethodID g_on_midi_out_mid = NULL;
+static atomic_int g_midi_out_enabled = 0;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)reserved;
@@ -40,21 +42,41 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     return JNI_VERSION_1_6;
 }
 
-static void notify_ui_update(void) {
-    if (!g_jvm || !g_callback_obj || !g_on_update_mid) return;
+static JNIEnv *acquire_jni_env(int *did_attach) {
+    *did_attach = 0;
+    if (!g_jvm) return NULL;
     JNIEnv *env = NULL;
-    int did_attach = 0;
     jint res = (*g_jvm)->GetEnv(g_jvm, (void **)&env, JNI_VERSION_1_6);
     if (res == JNI_EDETACHED) {
-        if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) != JNI_OK) return;
-        did_attach = 1;
-    } else if (res != JNI_OK) {
-        return;
+        if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) != JNI_OK) return NULL;
+        *did_attach = 1;
+        return env;
     }
-    (*env)->CallVoidMethod(env, g_callback_obj, g_on_update_mid);
-    if (did_attach) {
+    return (res == JNI_OK) ? env : NULL;
+}
+
+static void release_jni_env(int did_attach) {
+    if (did_attach && g_jvm) {
         (*g_jvm)->DetachCurrentThread(g_jvm);
     }
+}
+
+static void notify_ui_update(void) {
+    if (!g_callback_obj || !g_on_update_mid) return;
+    int did_attach = 0;
+    JNIEnv *env = acquire_jni_env(&did_attach);
+    if (!env) return;
+    (*env)->CallVoidMethod(env, g_callback_obj, g_on_update_mid);
+    release_jni_env(did_attach);
+}
+
+static void notify_midi_out(jint packed) {
+    if (!g_callback_obj || !g_on_midi_out_mid) return;
+    int did_attach = 0;
+    JNIEnv *env = acquire_jni_env(&did_attach);
+    if (!env) return;
+    (*env)->CallVoidMethod(env, g_callback_obj, g_on_midi_out_mid, packed);
+    release_jni_env(did_attach);
 }
 
 static void sync_status_cache_locked(void) {
@@ -142,8 +164,16 @@ static void drain_sra_to_synth(void) {
     if (!g_sra) return;
     SRABYTE msg[3];
     int len;
+    int out_on = atomic_load(&g_midi_out_enabled);
     while ((len = sracore_drain_output(g_sra, msg)) > 0) {
         dispatch_midi_to_fluidsynth(msg, len);
+        if (out_on) {
+            jint packed = ((jint)(msg[0] & 0xFF))
+                        | (((jint)(len >= 2 ? (msg[1] & 0xFF) : 0)) << 8)
+                        | (((jint)(len >= 3 ? (msg[2] & 0xFF) : 0)) << 16)
+                        | (((jint)(len & 0x03)) << 24);
+            notify_midi_out(packed);
+        }
     }
 }
 
@@ -221,6 +251,7 @@ Java_com_nazomusic_sra_SraEngine_nativeInit(JNIEnv *env, jobject thiz, jstring w
     g_callback_obj = (*env)->NewGlobalRef(env, thiz);
     jclass cls = (*env)->GetObjectClass(env, thiz);
     g_on_update_mid = cls ? (*env)->GetMethodID(env, cls, "onEngineUpdate", "()V") : NULL;
+    g_on_midi_out_mid = cls ? (*env)->GetMethodID(env, cls, "onMidiOutput", "(I)V") : NULL;
 
     clock_gettime(CLOCK_MONOTONIC, &g_start_ts);
 
@@ -319,6 +350,8 @@ Java_com_nazomusic_sra_SraEngine_nativeDestroy(JNIEnv *env, jobject thiz) {
         g_callback_obj = NULL;
     }
     g_on_update_mid = NULL;
+    g_on_midi_out_mid = NULL;
+    atomic_store(&g_midi_out_enabled, 0);
     pthread_mutex_unlock(&g_mutex);
 }
 
@@ -468,6 +501,13 @@ Java_com_nazomusic_sra_SraEngine_nativeSetSplitPoint(JNIEnv *env, jobject thiz, 
         sracore_set_split_point(g_sra, (int)note);
     }
     pthread_mutex_unlock(&g_mutex);
+}
+
+JNIEXPORT void JNICALL
+Java_com_nazomusic_sra_SraEngine_nativeSetMidiOutEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
+    (void)env;
+    (void)thiz;
+    atomic_store(&g_midi_out_enabled, enabled ? 1 : 0);
 }
 
 JNIEXPORT jstring JNICALL

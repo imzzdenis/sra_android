@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiInputPort
 import android.media.midi.MidiManager
 import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
@@ -19,11 +20,15 @@ class UsbMidiHandler(
     private data class OpenEntry(
         val name: String,
         val device: MidiDevice,
-        val ports: List<MidiOutputPort>
+        val ports: List<MidiOutputPort>,
+        val inPort: MidiInputPort?
     )
     private val openPorts = mutableMapOf<Int, OpenEntry>()
     @Volatile
     private var ctrlDeviceName: String? = null
+    @Volatile
+    private var outputDeviceName: String? = null
+    private val outBuf = ThreadLocal.withInitial { ByteArray(3) }
     private val handler = Handler(Looper.getMainLooper())
 
     private val deviceCallback = object : MidiManager.DeviceCallback() {
@@ -62,8 +67,29 @@ class UsbMidiHandler(
         ctrlDeviceName = name?.takeIf { it.isNotEmpty() }
     }
 
+    fun setOutputDeviceName(name: String?) {
+        outputDeviceName = name?.takeIf { it.isNotEmpty() }
+        SraEngine.nativeSetMidiOutEnabled(outputDeviceName != null)
+    }
+
     fun getConnectedDeviceNames(): List<String> {
-        return openPorts.values.map { it.name }.distinct()
+        return openPorts.values.filter { it.ports.isNotEmpty() }.map { it.name }.distinct()
+    }
+
+    fun getConnectedOutputDeviceNames(): List<String> {
+        return openPorts.values.filter { it.inPort != null }.map { it.name }.distinct()
+    }
+
+    fun sendPackedMidi(packed: Int) {
+        val target = outputDeviceName ?: return
+        val len = (packed ushr 24) and 0x03
+        if (len !in 1..3) return
+        val port = openPorts.values.firstOrNull { it.name == target && it.inPort != null }?.inPort ?: return
+        val buf = outBuf.get() ?: return
+        buf[0] = (packed and 0xFF).toByte()
+        if (len >= 2) buf[1] = ((packed ushr 8) and 0xFF).toByte()
+        if (len >= 3) buf[2] = ((packed ushr 16) and 0xFF).toByte()
+        runCatching { port.send(buf, 0, len) }
     }
 
     fun openBluetoothDevice(btDevice: BluetoothDevice, onResult: (Boolean) -> Unit) {
@@ -78,7 +104,7 @@ class UsbMidiHandler(
     }
 
     private fun tryOpenDevice(info: MidiDeviceInfo) {
-        if (info.outputPortCount <= 0 || openPorts.containsKey(info.id)) return
+        if ((info.outputPortCount <= 0 && info.inputPortCount <= 0) || openPorts.containsKey(info.id)) return
         val mgr = midiManager ?: return
         mgr.openDevice(info, { device ->
             openDevicePorts(device)
@@ -113,8 +139,9 @@ class UsbMidiHandler(
                 ports.add(port)
             }
         }
-        return if (ports.isNotEmpty()) {
-            openPorts[info.id] = OpenEntry(devName, device, ports)
+        val inPort = if (info.inputPortCount > 0) device.openInputPort(0) else null
+        return if (ports.isNotEmpty() || inPort != null) {
+            openPorts[info.id] = OpenEntry(devName, device, ports, inPort)
             updateLabel()
             true
         } else {
@@ -126,6 +153,7 @@ class UsbMidiHandler(
     private fun closeDevice(deviceId: Int) {
         val entry = openPorts.remove(deviceId) ?: return
         entry.ports.forEach { runCatching { it.close() } }
+        entry.inPort?.let { runCatching { it.close() } }
         runCatching { entry.device.close() }
         updateLabel()
     }

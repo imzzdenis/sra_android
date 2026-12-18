@@ -21,6 +21,7 @@ import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -58,7 +59,9 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_CHANNEL = "key_channel"
         private const val KEY_CTRL_OFFSET = "ctrl_offset"
         private const val KEY_SPLIT_POINT = "split_point"
+        private const val KEY_ON_BASS = "on_bass"
         private const val KEY_CTRL_DEVICE_NAME = "ctrl_device_name"
+        private const val KEY_OUTPUT_DEVICE_NAME = "output_device_name"
         private const val KEY_REVERB_LEVEL = "reverb_level"
         private const val KEY_REVERB_ROOM = "reverb_room"
         private const val KEY_CHORUS_LEVEL = "chorus_level"
@@ -205,6 +208,9 @@ class MainActivity : AppCompatActivity() {
             val choLevel = prefs.getInt(KEY_CHORUS_LEVEL, 40).coerceIn(0, 100)
             SraEngine.nativeSetEffects(revLevel, revRoom, choLevel)
             SraEngine.nativeSetSplitPoint(splitPoint)
+            if (!prefs.getBoolean(KEY_ON_BASS, true)) {
+                SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_ON_BASS)
+            }
             restoreSavedFiles()
         }
 
@@ -212,6 +218,10 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { binding.tvMidiStatus.text = statusText }
         }
         usbMidi.setCtrlDeviceName(prefs.getString(KEY_CTRL_DEVICE_NAME, null))
+        SraEngine.onMidiOutputListener = { packed ->
+            usbMidi.sendPackedMidi(packed)
+        }
+        usbMidi.setOutputDeviceName(prefs.getString(KEY_OUTPUT_DEVICE_NAME, null))
         usbMidi.start()
 
         setupButtons()
@@ -220,6 +230,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         SraEngine.onUpdateListener = null
+        SraEngine.onMidiOutputListener = null
         uiHandler.removeCallbacks(pollRunnable)
         uiHandler.removeCallbacks(immediateRefreshRunnable)
         usbMidi.stop()
@@ -828,6 +839,13 @@ class MainActivity : AppCompatActivity() {
             setSelection(splitNotes.indexOf(splitPoint).let { if (it >= 0) it else 12 })
         }
 
+        val curOnBass = prefs.getBoolean(KEY_ON_BASS, true)
+        val cbOnBass = CheckBox(this).apply {
+            text = getString(R.string.label_on_bass)
+            isChecked = curOnBass
+            setPadding(0, padPx / 2, 0, padPx / 4)
+        }
+
         val curCtrlName = prefs.getString(KEY_CTRL_DEVICE_NAME, null)
         val connectedNames = usbMidi.getConnectedDeviceNames()
         val ctrlCandidates = mutableListOf(getString(R.string.ctrl_device_none))
@@ -846,6 +864,27 @@ class MainActivity : AppCompatActivity() {
                 ctrlCandidates
             )
             val selIdx = if (curCtrlName.isNullOrEmpty()) 0 else ctrlCandidates.indexOf(curCtrlName).coerceAtLeast(0)
+            setSelection(selIdx)
+        }
+
+        val curOutName = prefs.getString(KEY_OUTPUT_DEVICE_NAME, null)
+        val outConnectedNames = usbMidi.getConnectedOutputDeviceNames()
+        val outCandidates = mutableListOf(getString(R.string.output_device_none))
+        outConnectedNames.forEach { outCandidates.add(it) }
+        if (!curOutName.isNullOrEmpty() && !outConnectedNames.contains(curOutName)) {
+            outCandidates.add(curOutName)
+        }
+        val lblOutDev = TextView(this).apply {
+            text = getString(R.string.label_output_device)
+            setPadding(0, padPx / 2, 0, 0)
+        }
+        val spOutDev = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                outCandidates
+            )
+            val selIdx = if (curOutName.isNullOrEmpty()) 0 else outCandidates.indexOf(curOutName).coerceAtLeast(0)
             setSelection(selIdx)
         }
 
@@ -930,8 +969,11 @@ class MainActivity : AppCompatActivity() {
         container.addView(spOffset)
         container.addView(lblSplit)
         container.addView(spSplit)
+        container.addView(cbOnBass)
         container.addView(lblCtrlDev)
         container.addView(spCtrlDev)
+        container.addView(lblOutDev)
+        container.addView(spOutDev)
         container.addView(lblRevLvl)
         container.addView(sbRevLvl)
         container.addView(lblRevRoom)
@@ -963,8 +1005,16 @@ class MainActivity : AppCompatActivity() {
                 val newChannel = allowedChannels[spCh.selectedItemPosition]
                 val newOffset = allowedOffsets[spOffset.selectedItemPosition]
                 val newSplit = splitNotes[spSplit.selectedItemPosition]
+                val newOnBass = cbOnBass.isChecked
                 val ctrlPos = spCtrlDev.selectedItemPosition
+
+                if (newOnBass != curOnBass) {
+                    prefs.edit().putBoolean(KEY_ON_BASS, newOnBass).apply()
+                    SraEngine.nativeCommand(SraEngine.CMD_TOGGLE_ON_BASS)
+                }
                 val newCtrlName = if (ctrlPos == 0) null else ctrlCandidates[ctrlPos]
+                val outPos = spOutDev.selectedItemPosition
+                val newOutName = if (outPos == 0) null else outCandidates[outPos]
 
                 if (newSplit != splitPoint) {
                     splitPoint = newSplit
@@ -985,6 +1035,14 @@ class MainActivity : AppCompatActivity() {
                         else putString(KEY_CTRL_DEVICE_NAME, newCtrlName)
                     }.apply()
                     usbMidi.setCtrlDeviceName(newCtrlName)
+                }
+
+                if (newOutName != curOutName) {
+                    prefs.edit().apply {
+                        if (newOutName == null) remove(KEY_OUTPUT_DEVICE_NAME)
+                        else putString(KEY_OUTPUT_DEVICE_NAME, newOutName)
+                    }.apply()
+                    usbMidi.setOutputDeviceName(newOutName)
                 }
 
                 if (newChannel != curChannel || newOffset != curOffset) {
